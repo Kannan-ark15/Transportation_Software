@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import LoadingAdvanceTable from './LoadingAdvanceTable';
 import { Loader2 } from 'lucide-react';
-const emptyInvoice = { invoice_number: '', place_id: '', to_place: '', dealer_name: '', kt_freight: '', quantity: '' };
+const emptyInvoice = { invoice_number: '', place_id: '', to_place: '', dealer_name: '', kt_freight: '', rcl_freight: '', quantity: '' };
 const emptyForm = { vehicle_registration_number: '', vehicle_type: '', vehicle_sub_type: '', vehicle_body_type: '', owner_name: '', owner_type: '', product_name: '', invoice_date: '', invoices: [emptyInvoice], driver_bata: '', unloading: '', tarpaulin: '', city_tax: '', maintenance: '', pump_name: '', fuel_litre: '', fuel_rate: '', driver_name: '', driver_loading_advance: '', tds: '' };
 const getLastEditedDriverName = (drivers = []) => {
     if (!Array.isArray(drivers) || drivers.length === 0) return '';
@@ -133,7 +133,7 @@ const LoadingAdvance = () => {
     const addInvoice = () => setForm(f => ({ ...f, invoices: [...f.invoices, emptyInvoice] }));
     const removeInvoice = (idx) => setForm(f => ({ ...f, invoices: f.invoices.filter((_, i) => i !== idx) }));
     const onProductChange = (val) => setForm(f => ({ ...f, product_name: val, invoices: [emptyInvoice], driver_bata: '', unloading: '', tarpaulin: '', city_tax: '', maintenance: '' }));
-    const onPlaceChange = async (idx, placeId) => { const place = places.find(p => String(p.id) === String(placeId)); updateInvoice(idx, { place_id: placeId, to_place: place?.to_place || '', dealer_name: '' }); try { const res = await placeAPI.getById(placeId); const cards = res.success ? (res.data.rate_cards || []) : []; const vt = form.vehicle_type, vst = form.vehicle_sub_type, vbt = form.vehicle_body_type; const match = cards.find(rc => rc.vehicle_type === vt && rc.vehicle_sub_type === vst && rc.vehicle_body_type === vbt) || cards[0]; if (match) { updateInvoice(idx, { kt_freight: match.kt_freight ?? '' }); setForm(f => ({ ...f, driver_bata: match.driver_bata ?? f.driver_bata, unloading: match.unloading ?? f.unloading, tarpaulin: String(vbt || '').toLowerCase().includes('container') ? 0 : (match.tarpaulin ?? f.tarpaulin), city_tax: match.city_tax ?? f.city_tax, maintenance: match.maintenance ?? f.maintenance, driver_loading_advance: f.driver_loading_advance || match.advance || '' })); } } catch { } };
+    const onPlaceChange = async (idx, placeId) => { const place = places.find(p => String(p.id) === String(placeId)); updateInvoice(idx, { place_id: placeId, to_place: place?.to_place || '', dealer_name: '' }); try { const res = await placeAPI.getById(placeId); const cards = res.success ? (res.data.rate_cards || []) : []; const vt = form.vehicle_type, vst = form.vehicle_sub_type, vbt = form.vehicle_body_type; const match = cards.find(rc => rc.vehicle_type === vt && rc.vehicle_sub_type === vst && rc.vehicle_body_type === vbt) || cards[0]; if (match) { updateInvoice(idx, { kt_freight: match.kt_freight ?? '', rcl_freight: match.rcl_freight ?? '' }); setForm(f => ({ ...f, driver_bata: match.driver_bata ?? f.driver_bata, unloading: match.unloading ?? f.unloading, tarpaulin: String(vbt || '').toLowerCase().includes('container') ? 0 : (match.tarpaulin ?? f.tarpaulin), city_tax: match.city_tax ?? f.city_tax, maintenance: match.maintenance ?? f.maintenance, driver_loading_advance: f.driver_loading_advance || match.advance || '' })); } } catch { } };
 
     const onPumpChange = (val) => { const p = pumps.find(x => x.pump_name === val); setForm(f => ({ ...f, pump_name: val, fuel_rate: p?.rate ?? f.fuel_rate })); };
     const isEmpty = (v) => v === '' || v === null || v === undefined;
@@ -213,6 +213,8 @@ const LoadingAdvance = () => {
                                                     <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Loaded Details</p>
                                                     <div className="grid grid-cols-1 gap-2">
                                                         <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>KT Freight</Label><Input className={inputClassName} disabled value={isEmpty(inv.kt_freight) ? '' : Number(inv.kt_freight || 0).toFixed(2)} /></div>
+                                                        <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>RCL Freight</Label><Input className={inputClassName} disabled value={isEmpty(inv.rcl_freight) ? '' : Number(inv.rcl_freight || 0).toFixed(2)} /></div>
+                                                        <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Sales GST Base (RCL × Qty)</Label><Input className={inputClassName} disabled value={((Number(inv.quantity) || 0) * (Number(inv.rcl_freight) || 0)).toFixed(2)} /></div>
                                                         <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>IFA (Invoice Freight Amount)</Label><Input className={inputClassName} disabled value={((Number(inv.quantity) || 0) * (Number(inv.kt_freight) || 0)).toFixed(2)} /></div>
                                                     </div>
                                                 </div>

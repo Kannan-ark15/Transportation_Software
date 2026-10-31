@@ -177,12 +177,25 @@ const getInvoicePeriodTotals = async (client, fromDate, toDate, productNames = [
         `SELECT
             COALESCE(NULLIF(TRIM(la.product_name), ''), 'Unknown') AS product_name,
             COALESCE(SUM(lai.quantity), 0)::DECIMAL(12, 3) AS quantity_mt,
-            COALESCE(SUM(lai.quantity * (lai.kt_freight + 1)), 0)::DECIMAL(12, 2) AS amount_freight
+            COALESCE(SUM(
+                lai.quantity * COALESCE(NULLIF(lai.rcl_freight, 0), rate_card.rcl_freight, lai.kt_freight + 1)
+            ), 0)::DECIMAL(12, 2) AS amount_freight
          FROM loading_advance_invoices lai
          JOIN loading_advances la ON la.id = lai.loading_advance_id
          JOIN products pr ON LOWER(TRIM(pr.product_name)) = LOWER(TRIM(la.product_name))
          JOIN places p ON LOWER(TRIM(p.to_place)) = LOWER(TRIM(lai.to_place)) AND p.product_id = pr.id
          JOIN dealers d ON d.place_id = p.id AND LOWER(TRIM(d.dealer_name)) = LOWER(TRIM(lai.dealer_name))
+         LEFT JOIN LATERAL (
+             SELECT rc.rcl_freight
+             FROM place_rate_cards prc
+             JOIN rate_cards rc ON rc.id = prc.rate_card_id
+             WHERE prc.place_id = p.id
+               AND rc.vehicle_type IS NOT DISTINCT FROM la.vehicle_type
+               AND rc.vehicle_sub_type IS NOT DISTINCT FROM la.vehicle_sub_type
+               AND rc.vehicle_body_type IS NOT DISTINCT FROM la.vehicle_body_type
+             ORDER BY prc.id
+             LIMIT 1
+         ) rate_card ON TRUE
          WHERE la.invoice_date BETWEEN $1 AND $2${productFilterClause}
            AND ($${companyIdIdx}::INT IS NULL OR p.company_id = $${companyIdIdx}::INT)
          GROUP BY COALESCE(NULLIF(TRIM(la.product_name), ''), 'Unknown')

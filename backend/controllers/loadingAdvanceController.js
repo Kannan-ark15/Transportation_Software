@@ -135,6 +135,7 @@ const upsertPlaceRateCardFromTransaction = async (client, rateCardData) => {
         vehicle_sub_type,
         vehicle_body_type,
         kt_freight,
+        rcl_freight,
         driver_bata,
         advance,
         unloading,
@@ -146,6 +147,12 @@ const upsertPlaceRateCardFromTransaction = async (client, rateCardData) => {
     if (!place_id) return;
 
     const parsedKtFreight = Number(kt_freight) || 0;
+    const parsedRclFreight = rcl_freight === '' || rcl_freight === null || rcl_freight === undefined
+        ? NaN
+        : Number(rcl_freight);
+    const effectiveRclFreight = Number.isFinite(parsedRclFreight)
+        ? parsedRclFreight
+        : parsedKtFreight + 1;
     const parsedDriverBata = Number(driver_bata) || 0;
     const parsedAdvance = Number(advance) || 0;
     const parsedUnloading = Number(unloading) || 0;
@@ -201,7 +208,7 @@ const upsertPlaceRateCardFromTransaction = async (client, rateCardData) => {
             vehicle_type || null,
             vehicle_sub_type || null,
             vehicle_body_type || null,
-            parsedKtFreight + 1,
+            effectiveRclFreight,
             parsedKtFreight,
             parsedDriverBata,
             parsedAdvance,
@@ -252,6 +259,7 @@ const getLoadingAdvanceInvoices = async (req, res, next) => {
         const { id } = req.params;
         const result = await pool.query(
             `SELECT lai.id, lai.invoice_number, lai.to_place, lai.dealer_name, lai.kt_freight,
+                    lai.rcl_freight,
                     lai.quantity, lai.ifa_amount, la.invoice_date
              FROM loading_advance_invoices lai
              JOIN loading_advances la ON la.id = lai.loading_advance_id
@@ -384,6 +392,7 @@ const createLoadingAdvance = async (req, res, next) => {
             const dealer_name = inv.dealer_name;
             const quantity = inv.quantity;
             const kt_freight = inv.kt_freight;
+            const rcl_freight = inv.rcl_freight;
             if (!invoice_number || !to_place || !dealer_name || !quantity || !kt_freight) {
                 return res.status(400).json({ success: false, message: 'Invoice fields are missing' });
             }
@@ -399,6 +408,20 @@ const createLoadingAdvance = async (req, res, next) => {
             }
             const parsedQty = Number(quantity);
             const parsedKt = Number(kt_freight);
+            const parsedInputRcl = rcl_freight === '' || rcl_freight === null || rcl_freight === undefined
+                ? NaN
+                : Number(rcl_freight);
+            const rateCard = await findPlaceRateCard(
+                client,
+                place.id,
+                vehicle_type,
+                vehicle_sub_type,
+                vehicle_body_type
+            );
+            const parsedRateCardRcl = Number(rateCard?.rcl_freight);
+            const parsedRcl = Number.isFinite(parsedRateCardRcl)
+                ? parsedRateCardRcl
+                : (Number.isFinite(parsedInputRcl) ? parsedInputRcl : parsedKt + 1);
             const ifa_amount = Number.isFinite(parsedQty) && Number.isFinite(parsedKt) ? parsedQty * parsedKt : 0;
             invoiceRows.push({
                 place_id: place.id,
@@ -406,6 +429,7 @@ const createLoadingAdvance = async (req, res, next) => {
                 to_place: resolvedToPlace,
                 dealer_name,
                 kt_freight: parsedKt || 0,
+                rcl_freight: Number.isFinite(parsedRcl) ? parsedRcl : (parsedKt || 0) + 1,
                 quantity: parsedQty || 0,
                 ifa_amount
             });
@@ -471,8 +495,8 @@ const createLoadingAdvance = async (req, res, next) => {
 
         const invoiceInsert = `
             INSERT INTO loading_advance_invoices
-            (loading_advance_id, invoice_number, to_place, dealer_name, kt_freight, quantity, ifa_amount)
-            VALUES ($1,$2,$3,$4,$5,$6,$7)
+            (loading_advance_id, invoice_number, to_place, dealer_name, kt_freight, rcl_freight, quantity, ifa_amount)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
         `;
         for (const inv of invoiceRows) {
             await client.query(invoiceInsert, [
@@ -481,6 +505,7 @@ const createLoadingAdvance = async (req, res, next) => {
                 inv.to_place,
                 inv.dealer_name,
                 inv.kt_freight,
+                inv.rcl_freight,
                 inv.quantity,
                 inv.ifa_amount
             ]);
@@ -495,6 +520,7 @@ const createLoadingAdvance = async (req, res, next) => {
                 vehicle_sub_type,
                 vehicle_body_type,
                 kt_freight: inv.kt_freight,
+                rcl_freight: inv.rcl_freight,
                 driver_bata: parsedDriverBata,
                 advance: parsedDriverLoadingAdvance,
                 unloading: parsedUnloading,

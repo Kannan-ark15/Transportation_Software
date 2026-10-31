@@ -201,7 +201,9 @@ const LoadingAdvanceDetail = () => {
                                         <TableHead>To Place</TableHead>
                                         <TableHead>Dealer Name</TableHead>
                                         <TableHead className="text-right">KT Freight</TableHead>
+                                        <TableHead className="text-right">RCL Freight</TableHead>
                                         <TableHead className="text-right">Quantity</TableHead>
+                                        <TableHead className="text-right">Sales GST Base</TableHead>
                                         <TableHead className="text-right">IFA Amount</TableHead>
                                     </TableRow>
                                 </TableHeader>
@@ -213,7 +215,9 @@ const LoadingAdvanceDetail = () => {
                                             <TableCell>{inv.to_place}</TableCell>
                                             <TableCell>{inv.dealer_name}</TableCell>
                                             <TableCell className="text-right">₹{Number(inv.kt_freight || 0).toFixed(2)}</TableCell>
+                                            <TableCell className="text-right">₹{Number(inv.rcl_freight || 0).toFixed(2)}</TableCell>
                                             <TableCell className="text-right">{Number(inv.quantity || 0).toFixed(3)}</TableCell>
+                                            <TableCell className="text-right font-semibold">₹{((Number(inv.rcl_freight) || 0) * (Number(inv.quantity) || 0)).toFixed(2)}</TableCell>
                                             <TableCell className="text-right font-semibold">₹{Number(inv.ifa_amount || 0).toFixed(2)}</TableCell>
                                         </TableRow>
                                     ))}

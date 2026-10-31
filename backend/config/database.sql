@@ -175,10 +175,14 @@ CREATE TABLE IF NOT EXISTS loading_advance_invoices (
     to_place VARCHAR(255) NOT NULL,
     dealer_name VARCHAR(255) NOT NULL,
     kt_freight DECIMAL(10, 2) NOT NULL,
+    rcl_freight DECIMAL(10, 2),
     quantity DECIMAL(10, 3) NOT NULL,
     ifa_amount DECIMAL(12, 2) NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE IF EXISTS loading_advance_invoices
+    ADD COLUMN IF NOT EXISTS rcl_freight DECIMAL(10, 2);
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_loading_advance_invoice_unique ON loading_advance_invoices(loading_advance_id, invoice_number);
 CREATE INDEX IF NOT EXISTS idx_loading_advance_invoice_place ON loading_advance_invoices(to_place);
