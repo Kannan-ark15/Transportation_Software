@@ -763,9 +763,7 @@ const createPayment = async (req, res, next) => {
         } = req.body || {};
 
         const vehicleId = Number(vehicle_id);
-        if (!payment_date) {
-            return res.status(400).json({ success: false, message: 'payment_date is required' });
-        }
+        const paymentDate = normalizeText(payment_date);
         if (!Number.isInteger(vehicleId) || vehicleId <= 0) {
             return res.status(400).json({ success: false, message: 'Valid vehicle_id is required' });
         }
@@ -858,10 +856,10 @@ const createPayment = async (req, res, next) => {
                 (payment_date, vehicle_id, vehicle_number, payment_category, reference_category,
                  reference_module, reference_record_type, reference_record_id,
                  reference_loading_advance_ids, reference_amount_snapshot, amount_paid, remarks, created_by)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+             VALUES (COALESCE($1::DATE, CURRENT_DATE),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
              RETURNING id`,
             [
-                payment_date,
+                paymentDate,
                 vehicleId,
                 vehicle.vehicle_no,
                 payment_category,
@@ -940,9 +938,7 @@ const updatePayment = async (req, res, next) => {
         } = req.body || {};
 
         const vehicleId = Number(vehicle_id);
-        if (!payment_date) {
-            return res.status(400).json({ success: false, message: 'payment_date is required' });
-        }
+        const paymentDate = normalizeText(payment_date) || normalizeText(existingPayment.payment_date);
         if (!Number.isInteger(vehicleId) || vehicleId <= 0) {
             return res.status(400).json({ success: false, message: 'Valid vehicle_id is required' });
         }
@@ -1065,7 +1061,7 @@ const updatePayment = async (req, res, next) => {
 
         await client.query(
             `UPDATE cashbook_payments
-             SET payment_date = $2,
+             SET payment_date = COALESCE($2::DATE, CURRENT_DATE),
                  vehicle_id = $3,
                  vehicle_number = $4,
                  payment_category = $5,
@@ -1080,7 +1076,7 @@ const updatePayment = async (req, res, next) => {
              WHERE id = $1`,
             [
                 id,
-                payment_date,
+                paymentDate,
                 vehicleId,
                 vehicle.vehicle_no,
                 payment_category,

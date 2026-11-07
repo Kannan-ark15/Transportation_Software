@@ -538,7 +538,7 @@ WHERE lrt.id IS NULL;
 -- Cashbook Payments
 CREATE TABLE IF NOT EXISTS cashbook_payments (
     id SERIAL PRIMARY KEY,
-    payment_date DATE NOT NULL,
+    payment_date DATE NOT NULL DEFAULT CURRENT_DATE,
     vehicle_id INTEGER REFERENCES vehicles(id) ON DELETE RESTRICT,
     vehicle_number VARCHAR(50) NOT NULL,
     payment_category VARCHAR(50) NOT NULL CHECK (payment_category IN ('Transactions', 'Advances and Loans', 'Masters')),

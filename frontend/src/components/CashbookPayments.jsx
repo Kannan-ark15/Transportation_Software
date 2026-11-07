@@ -60,8 +60,14 @@ const getTransactionModuleByVehicleType = (vehicle) => {
     return '';
 };
 
+const getTodayDate = () => {
+    const now = new Date();
+    const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+    return localDate.toISOString().slice(0, 10);
+};
+
 const emptyForm = {
-    payment_date: '',
+    payment_date: getTodayDate(),
     vehicle_id: '',
     payment_category: 'Transactions',
     reference_category: 'Cash',
@@ -322,14 +328,13 @@ const CashbookPayments = () => {
         setSuccessMsg('');
 
         if (!payment || mode === 'add') {
-            const today = new Date().toISOString().slice(0, 10);
-            setFormData({ ...emptyForm, payment_date: today });
+            setFormData({ ...emptyForm, payment_date: getTodayDate() });
             setModalOpen(true);
             return;
         }
 
         setFormData({
-            payment_date: payment.payment_date || '',
+            payment_date: payment.payment_date || getTodayDate(),
             vehicle_id: payment.vehicle_id ? String(payment.vehicle_id) : '',
             payment_category: payment.payment_category || 'Transactions',
             reference_category: payment.reference_category || 'Cash',
@@ -345,6 +350,7 @@ const CashbookPayments = () => {
     const handleFieldChange = (field, value) => {
         setFormData((prev) => {
             const next = { ...prev, [field]: value };
+            if (!next.payment_date) next.payment_date = getTodayDate();
             if (field === 'payment_category') {
                 const modules = REFERENCE_MODULES_BY_CATEGORY[value] || [];
                 if (!modules.includes(next.reference_module)) {
@@ -391,7 +397,8 @@ const CashbookPayments = () => {
             const next = {
                 ...prev,
                 reference_record_id: value,
-                reference_record_type: 'Settlement'
+                reference_record_type: 'Settlement',
+                payment_date: prev.payment_date || getTodayDate()
             };
             const ref = referenceOptions.find((opt) => String(opt.id) === String(value));
             if (ref) {
@@ -403,9 +410,9 @@ const CashbookPayments = () => {
         });
     };
 
-    const validate = () => {
+    const validate = (paymentDate = formData.payment_date) => {
         const errors = {};
-        if (!formData.payment_date) errors.payment_date = 'Required';
+        if (!paymentDate) errors.payment_date = 'Required';
         if (!formData.vehicle_id) errors.vehicle_id = 'Required';
         if (!formData.payment_category) errors.payment_category = 'Required';
         if (!formData.reference_category) errors.reference_category = 'Required';
@@ -424,10 +431,14 @@ const CashbookPayments = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!validate()) return;
+        const paymentDate = formData.payment_date || getTodayDate();
+        if (!validate(paymentDate)) return;
+        if (formData.payment_date !== paymentDate) {
+            setFormData((prev) => ({ ...prev, payment_date: paymentDate }));
+        }
 
         const payload = {
-            payment_date: formData.payment_date,
+            payment_date: paymentDate,
             vehicle_id: Number(formData.vehicle_id),
             payment_category: formData.payment_category,
             reference_category: formData.reference_category,
