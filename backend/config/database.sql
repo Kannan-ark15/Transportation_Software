@@ -210,6 +210,17 @@ CREATE TABLE IF NOT EXISTS acknowledgements (
     current_odometer DECIMAL(12, 3),
     run_kms DECIMAL(12, 3),
     mileage DECIMAL(12, 3),
+    ideal_mileage DECIMAL(12, 3),
+    mileage_difference DECIMAL(12, 3),
+    adjustment_type VARCHAR(20),
+    incentive_for_driver DECIMAL(12, 2),
+    salary_after_incentive DECIMAL(12, 2),
+    paycut DECIMAL(12, 2),
+    salary_after_paycut DECIMAL(12, 2),
+    net_adjustment DECIMAL(12, 2),
+    previous_net_adjustment DECIMAL(12, 2),
+    incentive_difference DECIMAL(12, 2),
+    incentive_average_percentage DECIMAL(12, 4),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -263,6 +274,17 @@ ALTER TABLE IF EXISTS acknowledgements ADD COLUMN IF NOT EXISTS last_odometer DE
 ALTER TABLE IF EXISTS acknowledgements ADD COLUMN IF NOT EXISTS current_odometer DECIMAL(12, 3);
 ALTER TABLE IF EXISTS acknowledgements ADD COLUMN IF NOT EXISTS run_kms DECIMAL(12, 3);
 ALTER TABLE IF EXISTS acknowledgements ADD COLUMN IF NOT EXISTS mileage DECIMAL(12, 3);
+ALTER TABLE IF EXISTS acknowledgements ADD COLUMN IF NOT EXISTS ideal_mileage DECIMAL(12, 3);
+ALTER TABLE IF EXISTS acknowledgements ADD COLUMN IF NOT EXISTS mileage_difference DECIMAL(12, 3);
+ALTER TABLE IF EXISTS acknowledgements ADD COLUMN IF NOT EXISTS adjustment_type VARCHAR(20);
+ALTER TABLE IF EXISTS acknowledgements ADD COLUMN IF NOT EXISTS incentive_for_driver DECIMAL(12, 2);
+ALTER TABLE IF EXISTS acknowledgements ADD COLUMN IF NOT EXISTS salary_after_incentive DECIMAL(12, 2);
+ALTER TABLE IF EXISTS acknowledgements ADD COLUMN IF NOT EXISTS paycut DECIMAL(12, 2);
+ALTER TABLE IF EXISTS acknowledgements ADD COLUMN IF NOT EXISTS salary_after_paycut DECIMAL(12, 2);
+ALTER TABLE IF EXISTS acknowledgements ADD COLUMN IF NOT EXISTS net_adjustment DECIMAL(12, 2);
+ALTER TABLE IF EXISTS acknowledgements ADD COLUMN IF NOT EXISTS previous_net_adjustment DECIMAL(12, 2);
+ALTER TABLE IF EXISTS acknowledgements ADD COLUMN IF NOT EXISTS incentive_difference DECIMAL(12, 2);
+ALTER TABLE IF EXISTS acknowledgements ADD COLUMN IF NOT EXISTS incentive_average_percentage DECIMAL(12, 4);
 
 UPDATE acknowledgements
 SET voucher_status = 'Ready for Settlement'
@@ -383,6 +405,7 @@ CREATE TABLE IF NOT EXISTS own_vehicle_settlement_vouchers (
     current_odometer DECIMAL(12, 3),
     run_kms DECIMAL(12, 3),
     mileage DECIMAL(12, 3),
+    incentive_for_driver DECIMAL(12, 2) NOT NULL DEFAULT 0,
     driver_balance DECIMAL(12, 2) NOT NULL DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -396,6 +419,7 @@ ALTER TABLE IF EXISTS own_vehicle_settlement_vouchers ADD COLUMN IF NOT EXISTS l
 ALTER TABLE IF EXISTS own_vehicle_settlement_vouchers ADD COLUMN IF NOT EXISTS current_odometer DECIMAL(12, 3);
 ALTER TABLE IF EXISTS own_vehicle_settlement_vouchers ADD COLUMN IF NOT EXISTS run_kms DECIMAL(12, 3);
 ALTER TABLE IF EXISTS own_vehicle_settlement_vouchers ADD COLUMN IF NOT EXISTS mileage DECIMAL(12, 3);
+ALTER TABLE IF EXISTS own_vehicle_settlement_vouchers ADD COLUMN IF NOT EXISTS incentive_for_driver DECIMAL(12, 2) NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS idx_ov_settlements_driver_id ON own_vehicle_settlements(driver_id);
 CREATE INDEX IF NOT EXISTS idx_ov_settlements_driver_name ON own_vehicle_settlements(driver_name);

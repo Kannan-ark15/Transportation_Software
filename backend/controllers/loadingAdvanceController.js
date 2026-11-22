@@ -238,7 +238,12 @@ const getNextVoucher = async (req, res, next) => {
 
 const getAllLoadingAdvances = async (req, res, next) => {
     try {
-        const result = await pool.query('SELECT * FROM loading_advances ORDER BY created_at DESC');
+        const result = await pool.query(
+            `SELECT la.*, v.ideal_mileage
+             FROM loading_advances la
+             LEFT JOIN vehicles v ON v.vehicle_no = la.vehicle_registration_number
+             ORDER BY la.created_at DESC`
+        );
         res.status(200).json({ success: true, data: result.rows });
     } catch (error) { next(error); }
 };
@@ -246,7 +251,13 @@ const getAllLoadingAdvances = async (req, res, next) => {
 const getLoadingAdvanceById = async (req, res, next) => {
     try {
         const { id } = req.params;
-        const result = await pool.query('SELECT * FROM loading_advances WHERE id = $1', [id]);
+        const result = await pool.query(
+            `SELECT la.*, v.ideal_mileage
+             FROM loading_advances la
+             LEFT JOIN vehicles v ON v.vehicle_no = la.vehicle_registration_number
+             WHERE la.id = $1`,
+            [id]
+        );
         if (result.rows.length === 0) {
             return res.status(404).json({ success: false, message: 'Loading advance not found' });
         }

@@ -1,6 +1,9 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { calculateDedicatedSettlement } = require('../utils/balanceSettlementCalculations');
+const {
+    calculateDedicatedSettlement,
+    calculateOwnVehicleDriverBalance
+} = require('../utils/balanceSettlementCalculations');
 
 test('Dedicated/Market defaults commission and total deductions to six percent', () => {
     assert.deepEqual(calculateDedicatedSettlement({ sumIfas: 1000 }), {
@@ -25,4 +28,21 @@ test('Dedicated/Market keeps an explicitly edited commission consistent', () => 
 test('Dedicated/Market rejects invalid or excessive commission', () => {
     assert.throws(() => calculateDedicatedSettlement({ sumIfas: 100, commissionAmount: -1 }), /cannot be negative/);
     assert.throws(() => calculateDedicatedSettlement({ sumIfas: 100, commissionAmount: 101 }), /cannot exceed/);
+});
+
+test('Own vehicle Driver Balance adds the calculated driver incentive to the existing balance', () => {
+    assert.equal(calculateOwnVehicleDriverBalance({
+        driverLoadingAdvance: 3000,
+        driverBata: 1000,
+        unloading: 200,
+        tarpaulin: 50,
+        cityTax: 30,
+        maintenance: 20,
+        parkingCharges: 100,
+        expenditure1: 0,
+        expenditure2: 0,
+        expenditure3: 0,
+        deduction: 0,
+        incentiveForDriver: 187.5
+    }), 1787.5);
 });

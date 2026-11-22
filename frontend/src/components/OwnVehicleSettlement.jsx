@@ -23,7 +23,8 @@ const defaultManualFields = {
     expenditure_1: '0',
     expenditure_2: '0',
     expenditure_3: '0',
-    deduction: '0'
+    deduction: '0',
+    driver_balance: ''
 };
 
 const OwnVehicleSettlement = () => {
@@ -74,7 +75,7 @@ const OwnVehicleSettlement = () => {
 
     const getManualFields = (ackId) => manualFieldsByAck[ackId] || defaultManualFields;
 
-    const getDriverBalance = (row) => {
+    const getCalculatedDriverBalance = (row) => {
         const manual = getManualFields(row.acknowledgement_id);
         const totalExpenses =
             toNumber(row.driver_bata) +
@@ -88,7 +89,15 @@ const OwnVehicleSettlement = () => {
             toNumber(manual.expenditure_3) +
             toNumber(manual.deduction);
 
-        return Number((toNumber(row.driver_loading_advance) - totalExpenses).toFixed(2));
+        return Number((toNumber(row.driver_loading_advance) - totalExpenses + toNumber(row.incentive_for_driver)).toFixed(2));
+    };
+
+    const getDriverBalance = (row) => {
+        const manual = getManualFields(row.acknowledgement_id);
+        if (manual.driver_balance !== '') {
+            return Number(toNumber(manual.driver_balance).toFixed(2));
+        }
+        return getCalculatedDriverBalance(row);
     };
 
     const totalDriverBalance = useMemo(
@@ -256,6 +265,9 @@ const OwnVehicleSettlement = () => {
             if (!isAdmin && toNumber(manual.deduction, 0) !== 0) {
                 return `Only admin can set deduction in voucher ${row.voucher_number}`;
             }
+            if (manual.driver_balance !== '' && !Number.isFinite(Number(manual.driver_balance))) {
+                return `Invalid Driver Balance in voucher ${row.voucher_number}`;
+            }
         }
         return '';
     };
@@ -286,7 +298,8 @@ const OwnVehicleSettlement = () => {
                         expenditure_1: Number(toNumber(manual.expenditure_1, 0).toFixed(2)),
                         expenditure_2: Number(toNumber(manual.expenditure_2, 0).toFixed(2)),
                         expenditure_3: Number(toNumber(manual.expenditure_3, 0).toFixed(2)),
-                        deduction: Number(toNumber(manual.deduction, 0).toFixed(2))
+                        deduction: Number(toNumber(manual.deduction, 0).toFixed(2)),
+                        driver_balance: manual.driver_balance === '' ? null : Number(toNumber(manual.driver_balance).toFixed(2))
                     };
                 })
             };
@@ -478,13 +491,14 @@ const OwnVehicleSettlement = () => {
                                         <TableHead>Current Odometer</TableHead>
                                         <TableHead>Run Kms</TableHead>
                                         <TableHead>Mileage</TableHead>
+                                        <TableHead>Incentive for Driver</TableHead>
                                         <TableHead>Driver Balance</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
                                     {readyVouchers.length === 0 ? (
                                         <TableRow>
-                                            <TableCell colSpan={24} className="text-center text-sm text-slate-400 py-6">
+                                                <TableCell colSpan={25} className="text-center text-sm text-slate-400 py-6">
                                                 No ready-for-settlement vouchers available for this driver.
                                             </TableCell>
                                         </TableRow>
@@ -572,7 +586,16 @@ const OwnVehicleSettlement = () => {
                                                     <TableCell>{hasCurrentOdometer ? toNumber(row.current_odometer).toFixed(3) : '-'}</TableCell>
                                                     <TableCell>{hasRunKms ? toNumber(row.run_kms).toFixed(3) : '-'}</TableCell>
                                                     <TableCell>{hasMileage ? toNumber(row.mileage).toFixed(3) : '-'}</TableCell>
-                                                    <TableCell>{selected ? getDriverBalance(row).toFixed(2) : '-'}</TableCell>
+                                                    <TableCell className="font-medium text-emerald-700">{toNumber(row.incentive_for_driver).toFixed(2)}</TableCell>
+                                                    <TableCell className="min-w-[140px]">
+                                                        <Input
+                                                            type="number"
+                                                            step="0.01"
+                                                            disabled={!selected}
+                                                            value={manual.driver_balance === '' ? getCalculatedDriverBalance(row).toFixed(2) : manual.driver_balance}
+                                                            onChange={e => updateManualField(row.acknowledgement_id, 'driver_balance', e.target.value)}
+                                                        />
+                                                    </TableCell>
                                                 </TableRow>
                                             );
                                         })

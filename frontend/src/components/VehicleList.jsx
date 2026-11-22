@@ -81,6 +81,7 @@ const VehicleList = () => {
         owner_name: '',
         vehicle_financial_status: 'Free',
         recommended_km: '',
+        ideal_mileage: '',
         engine_no: '',
         chasis_no: '',
         pollution_no: '',
@@ -251,6 +252,7 @@ const VehicleList = () => {
 
                     // Technical Details
                     recommended_km: row['Recommended KM'] || row['recommended_km'] || 0,
+                    ideal_mileage: row['Ideal Mileage'] || row['ideal_mileage'] || '',
                     year_of_manufacture: row['Year'] || row['year_of_manufacture'],
                     engine_no: row['Engine No'] || row['engine_no'],
                     chasis_no: row['Chasis No'] || row['chasis_no'],
@@ -304,6 +306,7 @@ const VehicleList = () => {
         { header: 'Vehicle No', dataKey: 'vehicle_no' },
         { header: 'Type', dataKey: 'vehicle_type' },
         { header: 'Sub Type', dataKey: 'vehicle_sub_type' },
+        { header: 'Ideal Mileage', dataKey: 'ideal_mileage' },
         { header: 'Financial Status', dataKey: 'vehicle_financial_status' },
         { header: 'Owner', dataKey: 'owner_name' },
         { header: 'Status', dataKey: 'status' },
@@ -329,6 +332,7 @@ const VehicleList = () => {
                 owner_name: '',
                 vehicle_financial_status: 'Free',
                 recommended_km: '',
+                ideal_mileage: '',
                 engine_no: '',
                 chasis_no: '',
                 pollution_no: '',
@@ -362,6 +366,7 @@ const VehicleList = () => {
                 owner_name: '',
                 vehicle_financial_status: 'Free',
                 recommended_km: '',
+                ideal_mileage: '',
                 engine_no: '',
                 chasis_no: '',
                 pollution_no: '',
@@ -390,10 +395,10 @@ const VehicleList = () => {
     const validate = () => {
         const errors = {};
         const mandatoryFields = isMarketVehicleEntry
-            ? ['vehicle_no']
+            ? ['vehicle_no', 'ideal_mileage']
             : [
                 'vehicle_no', 'vehicle_type', 'vehicle_sub_type', 'vehicle_body_type',
-                'brand_name', 'own_dedicated', 'owner_name', 'recommended_km',
+                'brand_name', 'own_dedicated', 'owner_name', 'recommended_km', 'ideal_mileage',
                 ...(isInsuranceRequired ? ['insurance_no', 'insurance_base_value'] : [])
             ];
 
@@ -405,6 +410,9 @@ const VehicleList = () => {
 
         if (formData.vehicle_no && !/^[A-Z0-9]+$/.test(formData.vehicle_no)) {
             errors.vehicle_no = 'Alphanumeric only (e.g. TN01AB1234)';
+        }
+        if (formData.ideal_mileage !== '' && Number(formData.ideal_mileage) <= 0) {
+            errors.ideal_mileage = 'Must be greater than 0';
         }
 
         setFormErrors(errors);
@@ -539,6 +547,7 @@ const VehicleList = () => {
                                                     <div className="text-sm font-medium text-slate-900">{v.vehicle_type} - {v.vehicle_sub_type}</div>
                                                     <div className="text-xs text-slate-500">{v.own_dedicated}: {v.owner_name}</div>
                                                     <div className="text-xs text-slate-400">Financial: {v.vehicle_financial_status || 'Free'}</div>
+                                                    <div className="text-xs text-slate-400">Ideal mileage: {v.ideal_mileage ?? '-'}</div>
                                                 </TableCell>
                                                 <TableCell>
                                                     <Badge className={cn(
@@ -596,7 +605,7 @@ const VehicleList = () => {
                             <h4 className="text-sm font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
                                 <Truck className="w-4 h-4" /> Basic Information
                             </h4>
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                                 <div className="space-y-2">
                                     <Label htmlFor="vehicle_no" className="required">Vehicle Number</Label>
                                     <Input
@@ -664,6 +673,11 @@ const VehicleList = () => {
                                     <Label htmlFor="recommended_km" className={cn(!isMarketVehicleEntry && "required")}>Recommended KM (One Side)</Label>
                                     <Input id="recommended_km" type="number" step="0.01" value={formData.recommended_km} onChange={e => setFormData({ ...formData, recommended_km: e.target.value })} placeholder="0.00" />
                                     {formErrors.recommended_km && <p className="text-[10px] text-red-500">{formErrors.recommended_km}</p>}
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="ideal_mileage" className="required">Ideal Mileage</Label>
+                                    <Input id="ideal_mileage" type="number" min="0.001" step="0.001" value={formData.ideal_mileage} onChange={e => setFormData({ ...formData, ideal_mileage: e.target.value })} placeholder="0.000" />
+                                    {formErrors.ideal_mileage && <p className="text-[10px] text-red-500">{formErrors.ideal_mileage}</p>}
                                 </div>
                             </div>
 

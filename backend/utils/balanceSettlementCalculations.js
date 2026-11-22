@@ -1,5 +1,35 @@
 const roundCurrency = (value) => Number(Number(value || 0).toFixed(2));
 
+const calculateOwnVehicleDriverBalance = ({
+    driverLoadingAdvance,
+    driverBata,
+    unloading,
+    tarpaulin,
+    cityTax,
+    maintenance,
+    parkingCharges,
+    expenditure1,
+    expenditure2,
+    expenditure3,
+    deduction,
+    incentiveForDriver
+} = {}) => {
+    const totalExpenses = [
+        driverBata,
+        unloading,
+        tarpaulin,
+        cityTax,
+        maintenance,
+        parkingCharges,
+        expenditure1,
+        expenditure2,
+        expenditure3,
+        deduction
+    ].reduce((total, value) => total + Number(value || 0), 0);
+
+    return roundCurrency(Number(driverLoadingAdvance || 0) - totalExpenses + Number(incentiveForDriver || 0));
+};
+
 const calculateDedicatedSettlement = ({ sumIfas, commissionAmount } = {}) => {
     const normalizedSumIfas = roundCurrency(sumIfas);
     const defaultCommissionAmount = roundCurrency((normalizedSumIfas * 6) / 100);
@@ -33,4 +63,4 @@ const calculateDedicatedSettlement = ({ sumIfas, commissionAmount } = {}) => {
     };
 };
 
-module.exports = { calculateDedicatedSettlement, roundCurrency };
+module.exports = { calculateDedicatedSettlement, calculateOwnVehicleDriverBalance, roundCurrency };

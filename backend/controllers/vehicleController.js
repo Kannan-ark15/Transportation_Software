@@ -2,7 +2,7 @@ const pool = require('../config/database');
 
 const vehicleFields = [
     'vehicle_no', 'vehicle_type', 'vehicle_sub_type', 'vehicle_body_type', 'brand_name',
-    'own_dedicated', 'owner_name', 'vehicle_financial_status', 'recommended_km', 'engine_no', 'chasis_no',
+    'own_dedicated', 'owner_name', 'vehicle_financial_status', 'recommended_km', 'ideal_mileage', 'engine_no', 'chasis_no',
     'pollution_no', 'pollution_expiry_date', 'permit_no', 'permit_from_date',
     'permit_till_date', 'insurance_no', 'insurance_base_value', 'gst_percent', 'gst_value',
     'insurance_amount', 'fc_no', 'fc_from_date', 'fc_till_date', 'status'
@@ -70,6 +70,7 @@ const normalizeVehiclePayload = (body = {}) => {
     normalized.status = normalizeVehicleStatus(normalized.status);
 
     normalized.recommended_km = normalizeNumber(normalized.recommended_km);
+    normalized.ideal_mileage = normalizeNumber(normalized.ideal_mileage);
     normalized.insurance_base_value = normalizeNumber(normalized.insurance_base_value);
     normalized.gst_percent = normalizeNumber(normalized.gst_percent);
     normalized.gst_value = normalizeNumber(normalized.gst_value);
@@ -106,6 +107,10 @@ const validateVehiclePayload = (vehicleData) => {
         errors.push('Vehicle number is required');
     } else if (!/^[A-Z0-9]+$/.test(vehicleData.vehicle_no)) {
         errors.push('Vehicle number must be alphanumeric only (e.g. TN01AB1234)');
+    }
+
+    if (!Number.isFinite(vehicleData.ideal_mileage) || vehicleData.ideal_mileage <= 0) {
+        errors.push('Ideal mileage must be greater than 0');
     }
 
     if (!isMarketVehicle) {

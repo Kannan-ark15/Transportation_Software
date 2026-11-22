@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Loader2 } from 'lucide-react';
 import AcknowledgementTable from './AcknowledgementTable';
+import { calculateAcknowledgementMetrics } from '../lib/acknowledgementCalculations';
 
 const buildAcknowledgementNumber = (invoiceNumber = '') =>
     `ACK${String(invoiceNumber).replace(/\s+/g, '')}`;
@@ -18,6 +19,9 @@ const toDateInput = (value) => {
     if (!value) return getSystemDate();
     return String(value).split('T')[0];
 };
+const formatDecimal = (value, decimals = 2) => value === null || value === undefined || value === ''
+    ? ''
+    : Number(value).toFixed(decimals);
 
 const emptyRunMetrics = { last_odometer: '', current_odometer: '' };
 
@@ -44,6 +48,18 @@ const Acknowledgement = () => {
         ? parsedCurrentOdometer - parsedLastOdometer
         : null;
     const mileage = runKms === null ? null : (fuelLitre > 0 ? runKms / fuelLitre : 0);
+    const idealMileage = Number(voucherInfo?.ideal_mileage);
+    const fuelRate = Number(voucherInfo?.fuel_rate);
+    const fuelAmount = Number(voucherInfo?.fuel_amount);
+    const driverBata = Number(voucherInfo?.driver_bata);
+    const acknowledgementMetrics = useMemo(() => calculateAcknowledgementMetrics({
+        runKms,
+        mileage,
+        idealMileage,
+        fuelPriceOnVoucherDate: fuelRate,
+        fuelAmount,
+        driverBata
+    }), [runKms, mileage, idealMileage, fuelRate, fuelAmount, driverBata]);
 
     const resetForm = () => {
         setVoucherId('');
@@ -136,12 +152,16 @@ const Acknowledgement = () => {
             if (inv.status === 'Pending' && ret !== 0) return `Returned amount must be 0 for ${inv.invoice_number}`;
         }
         if (pendingAmount < 0) return 'Total returned exceeds total IFA';
-        if (hasLastOdometer !== hasCurrentOdometer) return 'Please enter both Last Odometer and Current Odometer';
-        if (hasLastOdometer && hasCurrentOdometer) {
-            if (!Number.isFinite(parsedLastOdometer) || !Number.isFinite(parsedCurrentOdometer)) return 'Odometer values must be valid numbers';
-            if (parsedLastOdometer < 0 || parsedCurrentOdometer < 0) return 'Odometer values cannot be negative';
-            if (parsedCurrentOdometer < parsedLastOdometer) return 'Current Odometer must be greater than or equal to Last Odometer';
+        if (!hasLastOdometer || !hasCurrentOdometer) return 'Last Odometer and Current Odometer are required for incentive calculations';
+        if (!Number.isFinite(parsedLastOdometer) || !Number.isFinite(parsedCurrentOdometer)) return 'Odometer values must be valid numbers';
+        if (parsedLastOdometer < 0 || parsedCurrentOdometer < 0) return 'Odometer values cannot be negative';
+        if (parsedCurrentOdometer < parsedLastOdometer) return 'Current Odometer must be greater than or equal to Last Odometer';
+        if (!Number.isFinite(idealMileage) || idealMileage <= 0) return 'Selected vehicle must have an Ideal Mileage greater than 0';
+        if (!Number.isFinite(fuelLitre) || fuelLitre <= 0 || !Number.isFinite(fuelRate) || fuelRate <= 0 || !Number.isFinite(fuelAmount)) {
+            return 'Voucher fuel litre, fuel price, and fuel amount are required for incentive calculations';
         }
+        if (!Number.isFinite(driverBata) || driverBata < 0) return 'Voucher Driver Bata must be a valid non-negative amount';
+        if (!acknowledgementMetrics) return 'Unable to calculate acknowledgement incentive or pay cut';
         return '';
     };
 
@@ -256,11 +276,32 @@ const Acknowledgement = () => {
                             </CardContent>
                         </Card>
                         <Card className="border border-slate-100 shadow-none"><CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Run Metrics</CardTitle></CardHeader>
-                            <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                 <div className="space-y-1"><Label>Last Odometer</Label><Input type="number" step="0.001" value={runMetrics.last_odometer} onChange={e => setRunMetrics(m => ({ ...m, last_odometer: e.target.value }))} /></div>
                                 <div className="space-y-1"><Label>Current Odometer</Label><Input type="number" step="0.001" value={runMetrics.current_odometer} onChange={e => setRunMetrics(m => ({ ...m, current_odometer: e.target.value }))} /></div>
                                 <div className="space-y-1"><Label>Run Kms</Label><Input disabled value={runKms === null ? '' : runKms.toFixed(3)} /></div>
                                 <div className="space-y-1"><Label>Mileage</Label><Input disabled value={mileage === null ? '' : mileage.toFixed(3)} /></div>
+                                <div className="space-y-1"><Label>Ideal Mileage</Label><Input disabled value={Number.isFinite(idealMileage) ? idealMileage.toFixed(3) : ''} /></div>
+                                <div className="space-y-1"><Label>Mileage Difference</Label><Input disabled className={acknowledgementMetrics?.mileageDifference > 0 ? 'font-semibold text-emerald-600' : acknowledgementMetrics?.mileageDifference < 0 ? 'font-semibold text-red-600' : ''} value={acknowledgementMetrics ? formatDecimal(acknowledgementMetrics.mileageDifference, 3) : ''} /></div>
+                            </CardContent>
+                        </Card>
+                        <Card className="border border-slate-100 shadow-none"><CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Incentive / Pay Cut</CardTitle></CardHeader>
+                            <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="space-y-1"><Label>Incentive or Pay Cut</Label><Input disabled className={acknowledgementMetrics?.adjustmentType === 'Incentive' ? 'font-semibold text-emerald-600' : acknowledgementMetrics?.adjustmentType === 'Pay Cut' ? 'font-semibold text-red-600' : ''} value={acknowledgementMetrics?.adjustmentType || ''} /></div>
+                                {acknowledgementMetrics?.adjustmentType === 'Incentive' && <>
+                                    <div className="space-y-1"><Label>Incentive for Driver</Label><Input disabled className="font-semibold text-emerald-600" value={formatDecimal(acknowledgementMetrics.incentiveForDriver)} /></div>
+                                    <div className="space-y-1"><Label>Salary after Incentive</Label><Input disabled value={formatDecimal(acknowledgementMetrics.salaryAfterIncentive)} /></div>
+                                </>}
+                                {acknowledgementMetrics?.adjustmentType === 'Pay Cut' && <>
+                                    <div className="space-y-1"><Label>Pay Cut</Label><Input disabled className="font-semibold text-red-600" value={formatDecimal(acknowledgementMetrics.paycut)} /></div>
+                                    <div className="space-y-1"><Label>Salary after Pay Cut</Label><Input disabled value={formatDecimal(acknowledgementMetrics.salaryAfterPaycut)} /></div>
+                                </>}
+                            </CardContent>
+                        </Card>
+                        <Card className="border border-slate-100 shadow-none"><CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Incentive Analysis</CardTitle></CardHeader>
+                            <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="space-y-1"><Label>Difference between Previous and Current Incentive</Label><Input disabled className={Number(voucherInfo?.incentive_difference) > 0 ? 'font-semibold text-emerald-600' : Number(voucherInfo?.incentive_difference) < 0 ? 'font-semibold text-red-600' : ''} value={voucherInfo?.incentive_difference === null || voucherInfo?.incentive_difference === undefined ? 'Calculated on save' : formatDecimal(voucherInfo.incentive_difference)} /></div>
+                                <div className="space-y-1"><Label>Incentive Average Percentage</Label><Input disabled value={voucherInfo?.incentive_average_percentage === null || voucherInfo?.incentive_average_percentage === undefined ? 'Calculated on save' : `${formatDecimal(voucherInfo.incentive_average_percentage, 4)}%`} /></div>
                             </CardContent>
                         </Card>
                         <Card className="border border-slate-100 shadow-none"><CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Voucher Summary</CardTitle></CardHeader>

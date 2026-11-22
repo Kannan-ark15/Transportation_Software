@@ -1,4 +1,9 @@
 const pool = require('../config/database');
+const {
+    calculateAcknowledgementMetrics,
+    calculateIncentiveAveragePercentage,
+    round
+} = require('../utils/acknowledgementCalculations');
 
 const statuses = new Set(['Acknowledged', 'Shortage', 'Pending']);
 const nearlyEqual = (a, b, eps = 0.01) => Math.abs(a - b) < eps;
@@ -45,13 +50,103 @@ const parseRunMetrics = (source, last_odometer, current_odometer) => {
     return { parsedLastOdometer, parsedCurrentOdometer, runKms, mileage };
 };
 
+const getPreviousNetAdjustment = async (client, vehicleNumber, voucherDate, acknowledgementId = null) => {
+    const result = await client.query(
+        `SELECT COALESCE(a.net_adjustment, 0)::DECIMAL(12,2) AS net_adjustment
+         FROM acknowledgements a
+         JOIN loading_advances la ON la.id = a.loading_advance_id
+         WHERE la.vehicle_registration_number = $1
+           AND la.voucher_datetime < $2
+           AND ($3::INTEGER IS NULL OR a.id <> $3)
+         ORDER BY la.voucher_datetime DESC, a.id DESC
+         LIMIT 1`,
+        [vehicleNumber, voucherDate, acknowledgementId]
+    );
+
+    return Number(result.rows[0]?.net_adjustment || 0);
+};
+
+const getIncentiveTotals = async (client, acknowledgementId = null) => {
+    const result = await client.query(
+        `SELECT
+            COALESCE(SUM(a.incentive_for_driver), 0)::DECIMAL(12,2) AS total_incentives,
+            COALESCE(SUM(la.driver_bata), 0)::DECIMAL(12,2) AS total_driver_bata
+         FROM acknowledgements a
+         JOIN loading_advances la ON la.id = a.loading_advance_id
+         WHERE ($1::INTEGER IS NULL OR a.id <> $1)`,
+        [acknowledgementId]
+    );
+
+    return {
+        totalIncentives: Number(result.rows[0]?.total_incentives || 0),
+        totalDriverBata: Number(result.rows[0]?.total_driver_bata || 0)
+    };
+};
+
+const buildIncentiveMetrics = async (client, source, runMetrics, acknowledgementId = null) => {
+    if (runMetrics.runKms === null || runMetrics.mileage === null) {
+        return { error: 'Last and current odometer are required to calculate acknowledgement incentive or pay cut' };
+    }
+
+    const fuelLitre = Number(source.fuel_litre);
+    const fuelRate = Number(source.fuel_rate);
+    const fuelAmount = Number(source.fuel_amount);
+    const driverBata = Number(source.driver_bata);
+    const idealMileage = Number(source.ideal_mileage);
+
+    if (!Number.isFinite(idealMileage) || idealMileage <= 0) {
+        return { error: 'Selected vehicle must have an Ideal Mileage greater than 0' };
+    }
+    if (!Number.isFinite(fuelLitre) || fuelLitre <= 0 || !Number.isFinite(fuelRate) || fuelRate <= 0 || !Number.isFinite(fuelAmount)) {
+        return { error: 'Voucher fuel litre, fuel price, and fuel amount are required to calculate acknowledgement incentive or pay cut' };
+    }
+    if (!Number.isFinite(driverBata) || driverBata < 0) {
+        return { error: 'Voucher Driver Bata must be a valid non-negative amount' };
+    }
+
+    let metrics;
+    try {
+        metrics = calculateAcknowledgementMetrics({
+            runKms: runMetrics.runKms,
+            mileage: runMetrics.mileage,
+            idealMileage,
+            fuelPriceOnVoucherDate: fuelRate,
+            fuelAmount,
+            driverBata
+        });
+    } catch (error) {
+        return { error: error.message };
+    }
+
+    const [previousNetAdjustment, totals] = await Promise.all([
+        getPreviousNetAdjustment(client, source.vehicle_registration_number, source.voucher_datetime, acknowledgementId),
+        getIncentiveTotals(client, acknowledgementId)
+    ]);
+
+    return {
+        ...metrics,
+        previousNetAdjustment: round(previousNetAdjustment),
+        incentiveDifference: round(metrics.netAdjustment - previousNetAdjustment),
+        incentiveAveragePercentage: calculateIncentiveAveragePercentage({
+            totalIncentives: totals.totalIncentives + metrics.incentiveForDriver,
+            totalDriverBata: totals.totalDriverBata + driverBata
+        })
+    };
+};
+
 const loadAcknowledgementDetail = async (db, id) => {
     const ackRes = await db.query(
         `SELECT a.id, a.loading_advance_id, a.voucher_number, a.voucher_status, a.voucher_pending_amount,
-                a.last_odometer, a.current_odometer, a.run_kms, a.mileage, a.created_at, a.updated_at,
-                la.vehicle_registration_number, la.voucher_datetime, la.invoice_date, la.fuel_litre
+                a.last_odometer, a.current_odometer, a.run_kms, a.mileage,
+                COALESCE(a.ideal_mileage, v.ideal_mileage) AS ideal_mileage,
+                a.mileage_difference, a.adjustment_type, a.incentive_for_driver,
+                a.salary_after_incentive, a.paycut, a.salary_after_paycut, a.net_adjustment,
+                a.previous_net_adjustment, a.incentive_difference, a.incentive_average_percentage,
+                a.created_at, a.updated_at, la.vehicle_registration_number, la.voucher_datetime,
+                la.invoice_date, la.fuel_litre, la.fuel_rate, la.fuel_amount, la.driver_bata
          FROM acknowledgements a
          JOIN loading_advances la ON la.id = a.loading_advance_id
+         LEFT JOIN vehicles v ON v.vehicle_no = la.vehicle_registration_number
          WHERE a.id = $1`,
         [id]
     );
@@ -183,13 +278,23 @@ const createAcknowledgement = async (req, res, next) => {
         const { loading_advance_id, items = [], last_odometer, current_odometer } = req.body;
         if (!loading_advance_id) return res.status(400).json({ success: false, message: 'loading_advance_id is required' });
 
-        const laRes = await client.query('SELECT id, voucher_number, fuel_litre FROM loading_advances WHERE id = $1', [loading_advance_id]);
+        const laRes = await client.query(
+            `SELECT la.id, la.voucher_number, la.vehicle_registration_number, la.voucher_datetime,
+                    la.fuel_litre, la.fuel_rate, la.fuel_amount, la.driver_bata, v.ideal_mileage
+             FROM loading_advances la
+             LEFT JOIN vehicles v ON v.vehicle_no = la.vehicle_registration_number
+             WHERE la.id = $1`,
+            [loading_advance_id]
+        );
         if (laRes.rows.length === 0) return res.status(400).json({ success: false, message: 'Invalid voucher selection' });
         const exists = await client.query('SELECT 1 FROM acknowledgements WHERE loading_advance_id = $1', [loading_advance_id]);
         if (exists.rows.length) return res.status(400).json({ success: false, message: 'Acknowledgement already exists for this voucher' });
 
         const metrics = parseRunMetrics(laRes.rows[0], last_odometer, current_odometer);
         if (metrics.error) return res.status(400).json({ success: false, message: metrics.error });
+
+        const incentiveMetrics = await buildIncentiveMetrics(client, laRes.rows[0], metrics);
+        if (incentiveMetrics.error) return res.status(400).json({ success: false, message: incentiveMetrics.error });
 
         const built = await buildAcknowledgementRows(client, loading_advance_id, items);
         if (built.error) return res.status(400).json({ success: false, message: built.error });
@@ -198,8 +303,11 @@ const createAcknowledgement = async (req, res, next) => {
         inTx = true;
         const ackRes = await client.query(
             `INSERT INTO acknowledgements
-                (loading_advance_id, voucher_number, voucher_status, voucher_pending_amount, last_odometer, current_odometer, run_kms, mileage)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+                (loading_advance_id, voucher_number, voucher_status, voucher_pending_amount, last_odometer, current_odometer,
+                 run_kms, mileage, ideal_mileage, mileage_difference, adjustment_type, incentive_for_driver,
+                 salary_after_incentive, paycut, salary_after_paycut, net_adjustment, previous_net_adjustment,
+                 incentive_difference, incentive_average_percentage)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING *`,
             [
                 loading_advance_id,
                 laRes.rows[0].voucher_number,
@@ -208,7 +316,18 @@ const createAcknowledgement = async (req, res, next) => {
                 metrics.parsedLastOdometer,
                 metrics.parsedCurrentOdometer,
                 metrics.runKms,
-                metrics.mileage
+                metrics.mileage,
+                incentiveMetrics.idealMileage,
+                incentiveMetrics.mileageDifference,
+                incentiveMetrics.adjustmentType,
+                incentiveMetrics.incentiveForDriver,
+                incentiveMetrics.salaryAfterIncentive,
+                incentiveMetrics.paycut,
+                incentiveMetrics.salaryAfterPaycut,
+                incentiveMetrics.netAdjustment,
+                incentiveMetrics.previousNetAdjustment,
+                incentiveMetrics.incentiveDifference,
+                incentiveMetrics.incentiveAveragePercentage
             ]
         );
         const ackId = ackRes.rows[0].id;
@@ -238,9 +357,11 @@ const updateAcknowledgement = async (req, res, next) => {
         if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ success: false, message: 'Invalid acknowledgement id' });
 
         const ackRes = await client.query(
-            `SELECT a.*, la.fuel_litre
+            `SELECT a.*, la.vehicle_registration_number, la.voucher_datetime, la.fuel_litre, la.fuel_rate,
+                    la.fuel_amount, la.driver_bata, v.ideal_mileage
              FROM acknowledgements a
              JOIN loading_advances la ON la.id = a.loading_advance_id
+             LEFT JOIN vehicles v ON v.vehicle_no = la.vehicle_registration_number
              WHERE a.id = $1`,
             [id]
         );
@@ -256,6 +377,9 @@ const updateAcknowledgement = async (req, res, next) => {
 
         const metrics = parseRunMetrics(acknowledgement, last_odometer, current_odometer);
         if (metrics.error) return res.status(400).json({ success: false, message: metrics.error });
+
+        const incentiveMetrics = await buildIncentiveMetrics(client, acknowledgement, metrics, id);
+        if (incentiveMetrics.error) return res.status(400).json({ success: false, message: incentiveMetrics.error });
 
         const existingRows = await client.query(
             'SELECT loading_advance_invoice_id, status, returned_amount, acknowledgement_number, acknowledgement_date FROM acknowledgement_invoices WHERE acknowledgement_id = $1',
@@ -276,6 +400,17 @@ const updateAcknowledgement = async (req, res, next) => {
                  current_odometer = $5,
                  run_kms = $6,
                  mileage = $7,
+                 ideal_mileage = $8,
+                 mileage_difference = $9,
+                 adjustment_type = $10,
+                 incentive_for_driver = $11,
+                 salary_after_incentive = $12,
+                 paycut = $13,
+                 salary_after_paycut = $14,
+                 net_adjustment = $15,
+                 previous_net_adjustment = $16,
+                 incentive_difference = $17,
+                 incentive_average_percentage = $18,
                  updated_at = CURRENT_TIMESTAMP
              WHERE id = $1
              RETURNING *`,
@@ -286,7 +421,18 @@ const updateAcknowledgement = async (req, res, next) => {
                 metrics.parsedLastOdometer,
                 metrics.parsedCurrentOdometer,
                 metrics.runKms,
-                metrics.mileage
+                metrics.mileage,
+                incentiveMetrics.idealMileage,
+                incentiveMetrics.mileageDifference,
+                incentiveMetrics.adjustmentType,
+                incentiveMetrics.incentiveForDriver,
+                incentiveMetrics.salaryAfterIncentive,
+                incentiveMetrics.paycut,
+                incentiveMetrics.salaryAfterPaycut,
+                incentiveMetrics.netAdjustment,
+                incentiveMetrics.previousNetAdjustment,
+                incentiveMetrics.incentiveDifference,
+                incentiveMetrics.incentiveAveragePercentage
             ]
         );
 

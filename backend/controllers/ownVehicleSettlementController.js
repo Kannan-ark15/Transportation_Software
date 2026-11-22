@@ -1,4 +1,5 @@
 const pool = require('../config/database');
+const { calculateOwnVehicleDriverBalance } = require('../utils/balanceSettlementCalculations');
 
 const READY_STATUS = 'Ready for Settlement';
 
@@ -133,6 +134,7 @@ const getReadyVouchers = async (req, res, next) => {
                 COALESCE(la.fuel_litre, 0)::DECIMAL(12,2) AS fuel_litre,
                 COALESCE(la.fuel_amount, (COALESCE(la.fuel_litre, 0) * COALESCE(la.fuel_rate, 0)), 0)::DECIMAL(12,2) AS fuel_amount,
                 COALESCE(la.driver_loading_advance, 0)::DECIMAL(12,2) AS driver_loading_advance,
+                COALESCE(a.incentive_for_driver, 0)::DECIMAL(12,2) AS incentive_for_driver,
                 a.last_odometer::DECIMAL(12,3) AS last_odometer,
                 a.current_odometer::DECIMAL(12,3) AS current_odometer,
                 a.run_kms::DECIMAL(12,3) AS run_kms,
@@ -248,9 +250,16 @@ const createSettlement = async (req, res, next) => {
             const expenditure2 = toNumber(voucher.expenditure_2, 0);
             const expenditure3 = toNumber(voucher.expenditure_3, 0);
             const deduction = toNumber(voucher.deduction, 0);
+            const hasDriverBalance = voucher.driver_balance !== undefined
+                && voucher.driver_balance !== null
+                && String(voucher.driver_balance).trim() !== '';
+            const driverBalance = hasDriverBalance ? Number(voucher.driver_balance) : null;
 
             if (parkingCharges < 0 || expenditure1 < 0 || expenditure2 < 0 || expenditure3 < 0 || deduction < 0) {
                 return res.status(400).json({ success: false, message: 'Manual expense fields cannot be negative' });
+            }
+            if (hasDriverBalance && !Number.isFinite(driverBalance)) {
+                return res.status(400).json({ success: false, message: 'Driver Balance must be a valid number' });
             }
 
             voucherMetaByAck.set(ackId, {
@@ -258,7 +267,8 @@ const createSettlement = async (req, res, next) => {
                 expenditure_1: Number(expenditure1.toFixed(2)),
                 expenditure_2: Number(expenditure2.toFixed(2)),
                 expenditure_3: Number(expenditure3.toFixed(2)),
-                deduction: Number(deduction.toFixed(2))
+                deduction: Number(deduction.toFixed(2)),
+                driver_balance: hasDriverBalance ? Number(driverBalance.toFixed(2)) : null
             });
             ackIds.push(ackId);
         }
@@ -285,6 +295,7 @@ const createSettlement = async (req, res, next) => {
                 COALESCE(la.fuel_litre, 0)::DECIMAL(12,2) AS fuel_litre,
                 COALESCE(la.fuel_amount, (COALESCE(la.fuel_litre, 0) * COALESCE(la.fuel_rate, 0)), 0)::DECIMAL(12,2) AS fuel_amount,
                 COALESCE(la.driver_loading_advance, 0)::DECIMAL(12,2) AS driver_loading_advance,
+                COALESCE(a.incentive_for_driver, 0)::DECIMAL(12,2) AS incentive_for_driver,
                 a.last_odometer::DECIMAL(12,3) AS last_odometer,
                 a.current_odometer::DECIMAL(12,3) AS current_odometer,
                 a.run_kms::DECIMAL(12,3) AS run_kms,
@@ -316,7 +327,8 @@ const createSettlement = async (req, res, next) => {
                 expenditure_1: 0,
                 expenditure_2: 0,
                 expenditure_3: 0,
-                deduction: 0
+                deduction: 0,
+                driver_balance: null
             };
 
             if (!voucher.voucher_date) {
@@ -340,21 +352,23 @@ const createSettlement = async (req, res, next) => {
             const tarpaulin = toNumber(voucher.tarpaulin);
             const cityTax = toNumber(voucher.city_tax);
             const maintenance = toNumber(voucher.maintenance);
-            const fuelAmount = toNumber(voucher.fuel_amount);
             const driverLoadingAdvance = toNumber(voucher.driver_loading_advance);
-
-            const totalExpenses = driverBata
-                + unloading
-                + tarpaulin
-                + cityTax
-                + maintenance
-                + meta.parking_charges
-                + meta.expenditure_1
-                + meta.expenditure_2
-                + meta.expenditure_3
-                + meta.deduction;
-
-            const driverBalance = Number((driverLoadingAdvance - totalExpenses).toFixed(2));
+            const incentiveForDriver = toNumber(voucher.incentive_for_driver);
+            const calculatedDriverBalance = calculateOwnVehicleDriverBalance({
+                driverLoadingAdvance,
+                driverBata,
+                unloading,
+                tarpaulin,
+                cityTax,
+                maintenance,
+                parkingCharges: meta.parking_charges,
+                expenditure1: meta.expenditure_1,
+                expenditure2: meta.expenditure_2,
+                expenditure3: meta.expenditure_3,
+                deduction: meta.deduction,
+                incentiveForDriver
+            });
+            const driverBalance = meta.driver_balance ?? calculatedDriverBalance;
 
             totalDriverBata += driverBata;
             totalDriverBalance += driverBalance;
@@ -366,6 +380,7 @@ const createSettlement = async (req, res, next) => {
                 expenditure_2: meta.expenditure_2,
                 expenditure_3: meta.expenditure_3,
                 deduction: meta.deduction,
+                incentive_for_driver: incentiveForDriver,
                 driver_balance: driverBalance
             });
         }
@@ -406,8 +421,9 @@ const createSettlement = async (req, res, next) => {
             (settlement_id, acknowledgement_id, loading_advance_id, vehicle_number, voucher_number,
              voucher_date, to_place, sum_ifas, driver_bata, unloading, tarpaulin, city_tax, maintenance,
              parking_charges, expenditure_1, expenditure_2, expenditure_3, deduction,
-             fuel_litre, fuel_amount, driver_loading_advance, last_odometer, current_odometer, run_kms, mileage, driver_balance)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)`;
+             fuel_litre, fuel_amount, driver_loading_advance, last_odometer, current_odometer, run_kms, mileage,
+             incentive_for_driver, driver_balance)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)`;
 
         for (const voucher of computedVoucherRows) {
             await client.query(voucherInsert, [
@@ -436,6 +452,7 @@ const createSettlement = async (req, res, next) => {
                 Number(toNumber(voucher.current_odometer).toFixed(3)),
                 Number(toNumber(voucher.run_kms).toFixed(3)),
                 Number(toNumber(voucher.mileage).toFixed(3)),
+                Number(toNumber(voucher.incentive_for_driver).toFixed(2)),
                 voucher.driver_balance
             ]);
         }
