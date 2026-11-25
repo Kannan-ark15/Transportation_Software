@@ -90,7 +90,7 @@ const RateCardList = () => {
     useEffect(() => {
         const rcl = parseFloat(formData.rcl_freight) || 0;
         if (rcl > 0) {
-            const kt = Number((rcl - 1).toFixed(2));
+            const kt = Math.floor(rcl - 1);
             setFormData(prev => ({ ...prev, kt_freight: kt.toString() }));
         } else {
             setFormData(prev => ({ ...prev, kt_freight: '' }));
@@ -133,7 +133,7 @@ const RateCardList = () => {
                 // Auto-calc KT if missing
                 if (!mappedData.kt_freight) {
                     const parsedRcl = parseFloat(mappedData.rcl_freight);
-                    mappedData.kt_freight = Number.isFinite(parsedRcl) ? Number((parsedRcl - 1).toFixed(2)).toString() : '';
+                    mappedData.kt_freight = Number.isFinite(parsedRcl) ? Math.floor(parsedRcl - 1).toString() : '';
                 }
 
                 try {
