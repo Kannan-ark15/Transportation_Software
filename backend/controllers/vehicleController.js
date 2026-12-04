@@ -1,4 +1,5 @@
 const pool = require('../config/database');
+const { normalizeWhitespace, normalizeOwnerType } = require('../utils/textNormalization');
 
 const vehicleFields = [
     'vehicle_no', 'vehicle_type', 'vehicle_sub_type', 'vehicle_body_type', 'brand_name',
@@ -11,18 +12,14 @@ const vehicleFields = [
 const nullIfBlank = (value) => {
     if (value === undefined || value === null) return null;
     if (typeof value === 'string') {
-        const trimmed = value.trim();
+        const trimmed = normalizeWhitespace(value);
         return trimmed === '' ? null : trimmed;
     }
     return value;
 };
 
 const normalizeOwnDedicated = (value) => {
-    const normalized = String(value || '').trim().toLowerCase();
-    if (normalized === 'own') return 'Own';
-    if (normalized === 'dedicated') return 'Dedicated';
-    if (normalized === 'market') return 'Market';
-    return nullIfBlank(value);
+    return normalizeOwnerType(value);
 };
 
 const normalizeVehicleFinancialStatus = (value) => {

@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import LoadingAdvanceTable from './LoadingAdvanceTable';
 import { Loader2 } from 'lucide-react';
+import { normalizeStringFields } from '../utils/textNormalization';
 const emptyInvoice = { invoice_number: '', place_id: '', to_place: '', dealer_name: '', kt_freight: '', rcl_freight: '', quantity: '' };
 const emptyForm = { vehicle_registration_number: '', vehicle_type: '', vehicle_sub_type: '', vehicle_body_type: '', owner_name: '', owner_type: '', product_name: '', invoice_date: '', invoices: [emptyInvoice], driver_bata: '', unloading: '', tarpaulin: '', city_tax: '', maintenance: '', pump_name: '', fuel_litre: '', fuel_rate: '', driver_name: '', driver_loading_advance: '', tds: '' };
 const getLastEditedDriverName = (drivers = []) => {
@@ -50,7 +51,7 @@ const LoadingAdvance = () => {
     const cityTax = Number(form.city_tax) || 0;
     const maintenance = Number(form.maintenance) || 0;
     const expenseSum = driverBata + unloadingCharges + tarpaulinVal + cityTax + maintenance;
-    const ownerType = String(form.owner_type || '').toLowerCase(), isDedicated = ownerType === 'dedicated', isCommissioned = isDedicated || ownerType === 'market', commissionPct = isCommissioned ? 6 : 0;
+    const ownerType = String(form.owner_type || '').trim().toLowerCase(), isDedicated = ownerType === 'dedicated', isCommissioned = isDedicated || ownerType === 'market', commissionPct = isCommissioned ? 6 : 0;
     const commissionAmt = isCommissioned ? Number(((sumIfas * commissionPct) / 100).toFixed(2)) : 0;
     const grossAmountVal = isCommissioned ? (commissionAmt - expenseSum) : (sumIfas - expenseSum);
 
@@ -107,7 +108,9 @@ const LoadingAdvance = () => {
                     pumpAPI.getAll(),
                     driverAPI.getAll()
                 ]);
-                if (vRes.success) setVehicles(vRes.data);
+                if (vRes.success) {
+                    setVehicles((vRes.data || []).map((vehicle) => normalizeStringFields(vehicle, ['owner_name', 'owner_type', 'own_dedicated'])));
+                }
                 if (pRes.success) setProducts(pRes.data);
                 if (plRes.success) setPlaces(plRes.data);
                 if (dRes.success) setDealers(dRes.data);
@@ -128,7 +131,25 @@ const LoadingAdvance = () => {
         load();
         fetchNextVoucher();
     }, []);
-    const onVehicleChange = (vehicleNo) => { const v = vehicles.find(x => x.vehicle_no === vehicleNo); if (!v) return; const ot = v.own_dedicated || v.owner_type || ''; const otLower = String(ot).toLowerCase(); setForm(f => ({ ...f, vehicle_registration_number: vehicleNo, vehicle_type: v.vehicle_type || '', vehicle_sub_type: v.vehicle_sub_type || '', vehicle_body_type: v.vehicle_body_type || '', owner_name: v.owner_name || '', owner_type: ot, driver_name: (otLower === 'dedicated' || otLower === 'market') ? '' : (f.driver_name || defaultDriverName) })); };
+    const onVehicleChange = (vehicleNo) => {
+        const vehicle = vehicles.find((item) => item.vehicle_no === vehicleNo);
+        if (!vehicle) return;
+        const normalizedVehicle = normalizeStringFields(vehicle, ['owner_name', 'owner_type', 'own_dedicated']);
+        const ownerType = normalizedVehicle.own_dedicated || normalizedVehicle.owner_type || '';
+        const ownerTypeLower = String(ownerType).toLowerCase();
+        setForm((current) => ({
+            ...current,
+            vehicle_registration_number: vehicleNo,
+            vehicle_type: normalizedVehicle.vehicle_type || '',
+            vehicle_sub_type: normalizedVehicle.vehicle_sub_type || '',
+            vehicle_body_type: normalizedVehicle.vehicle_body_type || '',
+            owner_name: normalizedVehicle.owner_name || '',
+            owner_type: ownerType,
+            driver_name: (ownerTypeLower === 'dedicated' || ownerTypeLower === 'market')
+                ? ''
+                : (current.driver_name || defaultDriverName)
+        }));
+    };
     const updateInvoice = (idx, patch) => setForm(f => ({ ...f, invoices: f.invoices.map((inv, i) => i === idx ? { ...inv, ...patch } : inv) }));
     const addInvoice = () => setForm(f => ({ ...f, invoices: [...f.invoices, emptyInvoice] }));
     const removeInvoice = (idx) => setForm(f => ({ ...f, invoices: f.invoices.filter((_, i) => i !== idx) }));
@@ -137,7 +158,50 @@ const LoadingAdvance = () => {
 
     const onPumpChange = (val) => { const p = pumps.find(x => x.pump_name === val); setForm(f => ({ ...f, pump_name: val, fuel_rate: p?.rate ?? f.fuel_rate })); };
     const isEmpty = (v) => v === '' || v === null || v === undefined;
-    const handleSubmit = async (e) => { e.preventDefault(); setError(''); setSuccess(''); const baseRequired = isEmpty(form.vehicle_registration_number) || isEmpty(form.product_name) || isEmpty(form.invoice_date) || isEmpty(form.driver_bata) || isEmpty(form.unloading); const fuelRequired = !isDedicated && (isEmpty(form.pump_name) || isEmpty(form.fuel_litre) || isEmpty(form.fuel_rate)); const advanceRequired = !isDedicated && isEmpty(form.driver_loading_advance); if (baseRequired || fuelRequired || advanceRequired) return setError('Please fill all mandatory fields'); if (!isCommissioned && isEmpty(form.driver_name)) return setError('Driver name is required'); if (form.invoices.some(i => isEmpty(i.invoice_number) || isEmpty(i.to_place) || isEmpty(i.dealer_name) || isEmpty(i.quantity) || isEmpty(i.kt_freight))) return setError('Please fill all invoice fields'); try { setSubmitting(true); const invoices = form.invoices.map(i => ({ ...i, ifa_amount: (Number(i.quantity) || 0) * (Number(i.kt_freight) || 0) })); const res = await loadingAdvanceAPI.create({ ...form, invoices, commission_pct: commissionPct, login_prefix: loginPrefix }); if (res.success) { setSuccess(`Saved voucher ${res.data.voucher_number}`); setLastSaved(res.data); setForm({ ...emptyForm, driver_name: defaultDriverName }); fetchNextVoucher(); setRefreshKey(k => k + 1); } } catch (err) { setError(err.response?.data?.message || 'Save failed'); } finally { setSubmitting(false); } };
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        setError('');
+        setSuccess('');
+        const normalizedForm = normalizeStringFields(form, ['owner_name', 'owner_type']);
+        setForm(normalizedForm);
+        const baseRequired = isEmpty(normalizedForm.vehicle_registration_number)
+            || isEmpty(normalizedForm.product_name)
+            || isEmpty(normalizedForm.invoice_date)
+            || isEmpty(normalizedForm.driver_bata)
+            || isEmpty(normalizedForm.unloading);
+        const fuelRequired = !isDedicated
+            && (isEmpty(normalizedForm.pump_name) || isEmpty(normalizedForm.fuel_litre) || isEmpty(normalizedForm.fuel_rate));
+        const advanceRequired = !isDedicated && isEmpty(normalizedForm.driver_loading_advance);
+        if (baseRequired || fuelRequired || advanceRequired) return setError('Please fill all mandatory fields');
+        if (!isCommissioned && isEmpty(normalizedForm.driver_name)) return setError('Driver name is required');
+        if (normalizedForm.invoices.some(i => isEmpty(i.invoice_number) || isEmpty(i.to_place) || isEmpty(i.dealer_name) || isEmpty(i.quantity) || isEmpty(i.kt_freight))) {
+            return setError('Please fill all invoice fields');
+        }
+        try {
+            setSubmitting(true);
+            const invoices = normalizedForm.invoices.map(i => ({
+                ...i,
+                ifa_amount: (Number(i.quantity) || 0) * (Number(i.kt_freight) || 0)
+            }));
+            const res = await loadingAdvanceAPI.create({
+                ...normalizedForm,
+                invoices,
+                commission_pct: commissionPct,
+                login_prefix: loginPrefix
+            });
+            if (res.success) {
+                setSuccess(`Saved voucher ${res.data.voucher_number}`);
+                setLastSaved(res.data);
+                setForm({ ...emptyForm, driver_name: defaultDriverName });
+                fetchNextVoucher();
+                setRefreshKey(k => k + 1);
+            }
+        } catch (err) {
+            setError(err.response?.data?.message || 'Save failed');
+        } finally {
+            setSubmitting(false);
+        }
+    };
     const inputClassName = 'h-7 px-2 text-[11px]';
     const selectTriggerClassName = 'h-7 px-2 text-[11px]';
     const fieldWrapClassName = 'space-y-0.5';

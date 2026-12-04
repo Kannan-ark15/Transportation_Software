@@ -1,4 +1,5 @@
 const pool = require('../config/database');
+const { normalizeWhitespace, normalizeOwnerType } = require('../utils/textNormalization');
 
 const getFinancialYear = (date = new Date()) => {
     const d = new Date(date);
@@ -309,7 +310,9 @@ const createLoadingAdvance = async (req, res, next) => {
             tds = 0
         } = req.body;
 
-        const ownerTypeLower = String(owner_type || '').toLowerCase();
+        const normalizedOwnerName = normalizeWhitespace(owner_name);
+        const normalizedOwnerType = normalizeOwnerType(owner_type);
+        const ownerTypeLower = String(normalizedOwnerType || '').toLowerCase();
         const isDedicated = ownerTypeLower === 'dedicated';
         const isCommissioned = isDedicated || ownerTypeLower === 'market';
 
@@ -318,8 +321,8 @@ const createLoadingAdvance = async (req, res, next) => {
             vehicle_type,
             vehicle_sub_type,
             vehicle_body_type,
-            owner_name,
-            owner_type,
+            owner_name: normalizedOwnerName,
+            owner_type: normalizedOwnerType,
             product_name,
             invoice_date,
             driver_bata,
@@ -342,9 +345,10 @@ const createLoadingAdvance = async (req, res, next) => {
         const ownerRes = await client.query(
             `SELECT id
              FROM owners
-             WHERE owner_name = $1 AND owner_type = $2
+             WHERE LOWER(REGEXP_REPLACE(BTRIM(owner_name), '[[:space:]]+', ' ', 'g')) = LOWER($1)
+               AND LOWER(REGEXP_REPLACE(BTRIM(owner_type), '[[:space:]]+', ' ', 'g')) = LOWER($2)
              ORDER BY id`,
-            [owner_name, owner_type]
+            [normalizedOwnerName, normalizedOwnerType]
         );
         if (ownerRes.rows.length === 0) {
             return res.status(400).json({ success: false, message: 'Invalid owner selection' });
@@ -472,8 +476,8 @@ const createLoadingAdvance = async (req, res, next) => {
             vehicle_type,
             vehicle_sub_type,
             vehicle_body_type,
-            owner_name,
-            owner_type,
+            normalizedOwnerName,
+            normalizedOwnerType,
             ownerId,
             product_name,
             firstInv.invoice_number,

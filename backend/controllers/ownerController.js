@@ -1,22 +1,13 @@
 const pool = require('../config/database');
+const { normalizeWhitespace, normalizeOwnerType } = require('../utils/textNormalization');
 
-const normalizeText = (value) => String(value ?? '').trim();
+const normalizeText = (value) => normalizeWhitespace(String(value ?? ''));
 const normalizeOptionalText = (value, transform = (text) => text) => {
     const text = normalizeText(value);
     return text ? transform(text) : null;
 };
 
 const isMarketOwnerType = (value) => String(value || '').trim().toLowerCase() === 'market';
-
-const normalizeOwnerType = (value) => {
-    const normalized = normalizeText(value).toLowerCase();
-
-    if (normalized === 'own') return 'Own';
-    if (normalized === 'dedicated') return 'Dedicated';
-    if (normalized === 'market') return 'Market';
-
-    return normalizeText(value);
-};
 
 const normalizeOwnerPayload = (body = {}) => ({
     owner_name: normalizeText(body.owner_name),

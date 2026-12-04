@@ -53,6 +53,7 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { cn } from '@/lib/utils';
 import { showAlert, showConfirm } from '@/lib/dialogService';
+import { normalizeStringFields, normalizeWhitespace } from '../utils/textNormalization';
 
 const isMarketOwnerType = (value) => String(value || '').trim().toLowerCase() === 'market';
 
@@ -65,10 +66,12 @@ const createEmptyOwnerForm = () => ({
 const normalizeOwnerFormData = (owner = {}) => {
     const emptyForm = createEmptyOwnerForm();
 
-    return Object.keys(emptyForm).reduce((form, field) => {
-        form[field] = owner[field] ?? emptyForm[field];
-        return form;
+    const form = Object.keys(emptyForm).reduce((result, field) => {
+        result[field] = owner[field] ?? emptyForm[field];
+        return result;
     }, {});
+
+    return normalizeStringFields(form, Object.keys(emptyForm));
 };
 
 const OwnerList = () => {
@@ -99,7 +102,9 @@ const OwnerList = () => {
         try {
             setLoading(true);
             const res = await ownerAPI.getAll();
-            if (res.success) setOwners(res.data);
+            if (res.success) {
+                setOwners((res.data || []).map((owner) => normalizeStringFields(owner, ['owner_name', 'owner_type'])));
+            }
         } catch (err) { setError('Failed to load owners'); }
         finally { setLoading(false); }
     };
@@ -111,10 +116,10 @@ const OwnerList = () => {
             let errors = [];
 
             for (const row of importedData) {
-                const ownerType = row['Owner Type'] || row['owner_type'] || 'Own';
+                const ownerType = normalizeWhitespace(row['Owner Type'] || row['owner_type'] || 'Own');
                 const mappedData = {
                     owner_type: ownerType,
-                    owner_name: row['Owner Name'] || row['owner_name'] || '',
+                    owner_name: normalizeWhitespace(row['Owner Name'] || row['owner_name'] || ''),
                     pan_no: row['PAN'] || row['pan_no'] || '',
                     aadhar_no: row['Aadhar'] || row['aadhar_no'] || '',
                     gst_no: row['GST'] || row['gst_no'] || '',
@@ -175,33 +180,33 @@ const OwnerList = () => {
         setModalOpen(true);
     };
 
-    const validate = () => {
+    const validate = (candidate = formData) => {
         const errors = {};
         const mandatoryFields = ['owner_type', 'owner_name'];
 
-        if (!isMarketOwnerType(formData.owner_type)) {
+        if (!isMarketOwnerType(candidate.owner_type)) {
             mandatoryFields.push('pan_no', 'aadhar_no', 'company_address', 'place', 'contact_no', 'bank_name', 'branch', 'account_no', 'ifsc_code');
         }
 
         mandatoryFields.forEach(field => {
-            if (!formData[field] || String(formData[field]).trim() === '') {
+            if (!candidate[field] || String(candidate[field]).trim() === '') {
                 errors[field] = 'Required';
             }
         });
 
-        if (formData.pan_no && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(formData.pan_no.toUpperCase())) {
+        if (candidate.pan_no && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(candidate.pan_no.toUpperCase())) {
             errors.pan_no = 'Invalid PAN format';
         }
-        if (formData.aadhar_no && !/^\d{12}$/.test(formData.aadhar_no)) {
+        if (candidate.aadhar_no && !/^\d{12}$/.test(candidate.aadhar_no)) {
             errors.aadhar_no = 'Must be 12 digits';
         }
-        if (formData.gst_no && formData.gst_no.trim() !== '' && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(formData.gst_no.toUpperCase())) {
+        if (candidate.gst_no && candidate.gst_no.trim() !== '' && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(candidate.gst_no.toUpperCase())) {
             errors.gst_no = 'Invalid GST format';
         }
-        if (formData.contact_no && !/^[6-9]\d{9}$/.test(formData.contact_no)) {
+        if (candidate.contact_no && !/^[6-9]\d{9}$/.test(candidate.contact_no)) {
             errors.contact_no = 'Invalid contact number';
         }
-        if (formData.ifsc_code && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(formData.ifsc_code.toUpperCase())) {
+        if (candidate.ifsc_code && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(candidate.ifsc_code.toUpperCase())) {
             errors.ifsc_code = 'Invalid IFSC format';
         }
 
@@ -211,13 +216,15 @@ const OwnerList = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!validate()) return;
+        const normalizedFormData = normalizeStringFields(formData, Object.keys(createEmptyOwnerForm()));
+        setFormData(normalizedFormData);
+        if (!validate(normalizedFormData)) return;
 
         try {
             setSubmitting(true);
             let res;
-            if (modalMode === 'add') res = await ownerAPI.create(formData);
-            else res = await ownerAPI.update(selectedOwner.id, formData);
+            if (modalMode === 'add') res = await ownerAPI.create(normalizedFormData);
+            else res = await ownerAPI.update(selectedOwner.id, normalizedFormData);
 
             if (res.success) {
                 setSuccessMsg(`Owner ${modalMode === 'add' ? 'created' : 'updated'} successfully`);
@@ -474,6 +481,7 @@ const OwnerList = () => {
                                             id="owner_name"
                                             value={formData.owner_name}
                                             onChange={e => setFormData({ ...formData, owner_name: e.target.value })}
+                                            onBlur={e => setFormData({ ...formData, owner_name: normalizeWhitespace(e.target.value) })}
                                             placeholder="Enter full name"
                                             className={cn(formErrors.owner_name && "border-red-500")}
                                         />

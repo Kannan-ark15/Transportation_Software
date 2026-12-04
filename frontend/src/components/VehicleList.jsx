@@ -53,6 +53,7 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { cn } from '@/lib/utils';
 import { showAlert, showConfirm } from '@/lib/dialogService';
+import { normalizeStringFields, normalizeWhitespace } from '../utils/textNormalization';
 
 import DataToolbar from './common/DataToolbar';
 
@@ -183,7 +184,9 @@ const VehicleList = () => {
         try {
             setLoading(true);
             const res = await vehicleAPI.getAll();
-            if (res.success) setVehicles(res.data);
+            if (res.success) {
+                setVehicles((res.data || []).map((vehicle) => normalizeStringFields(vehicle, ['owner_name', 'own_dedicated'])));
+            }
         } catch (err) { setError('Failed to load vehicles'); }
         finally { setLoading(false); }
     };
@@ -191,7 +194,9 @@ const VehicleList = () => {
     const loadOwners = async () => {
         try {
             const res = await ownerAPI.getAll();
-            if (res.success) setOwners(res.data || []);
+            if (res.success) {
+                setOwners((res.data || []).map((owner) => normalizeStringFields(owner, ['owner_name', 'owner_type'])));
+            }
         } catch (err) {
             setOwners([]);
         }
@@ -246,8 +251,8 @@ const VehicleList = () => {
                     vehicle_sub_type: row['Sub Type'] || row['vehicle_sub_type'],
                     vehicle_body_type: row['Body Type'] || row['vehicle_body_type'],
                     brand_name: row['Brand'] || row['brand_name'],
-                    own_dedicated: row['Category'] || row['own_dedicated'] || 'Own',
-                    owner_name: row['Owner'] || row['owner_name'],
+                    own_dedicated: normalizeWhitespace(row['Category'] || row['own_dedicated'] || 'Own'),
+                    owner_name: normalizeWhitespace(row['Owner'] || row['owner_name']),
                     vehicle_financial_status: row['Vehicle Financial Status'] || row['vehicle_financial_status'] || 'Free',
 
                     // Technical Details
@@ -320,6 +325,7 @@ const VehicleList = () => {
         if (vehicle) {
             const normalizedVehicle = {
                 ...vehicle,
+                ...normalizeStringFields(vehicle, ['owner_name', 'own_dedicated']),
                 vehicle_financial_status: vehicle.vehicle_financial_status || 'Free'
             };
             setFormData({
@@ -392,26 +398,31 @@ const VehicleList = () => {
         setModalOpen(true);
     };
 
-    const validate = () => {
+    const validate = (candidate = formData) => {
         const errors = {};
-        const mandatoryFields = isMarketVehicleEntry
+        const candidateOwnerType = String(candidate.own_dedicated || '').trim().toLowerCase();
+        const candidateVehicleType = String(candidate.vehicle_type || '').trim().toLowerCase();
+        const candidateIsMarket = candidateOwnerType === 'market' || candidateVehicleType === 'market';
+        const candidateIsDedicated = candidateOwnerType === 'dedicated';
+        const candidateInsuranceRequired = !candidateIsMarket && !candidateIsDedicated;
+        const mandatoryFields = candidateIsMarket
             ? ['vehicle_no', 'ideal_mileage']
             : [
                 'vehicle_no', 'vehicle_type', 'vehicle_sub_type', 'vehicle_body_type',
                 'brand_name', 'own_dedicated', 'owner_name', 'recommended_km', 'ideal_mileage',
-                ...(isInsuranceRequired ? ['insurance_no', 'insurance_base_value'] : [])
+                ...(candidateInsuranceRequired ? ['insurance_no', 'insurance_base_value'] : [])
             ];
 
         mandatoryFields.forEach(field => {
-            if (!formData[field] || String(formData[field]).trim() === '') {
+            if (!candidate[field] || String(candidate[field]).trim() === '') {
                 errors[field] = 'Required';
             }
         });
 
-        if (formData.vehicle_no && !/^[A-Z0-9]+$/.test(formData.vehicle_no)) {
+        if (candidate.vehicle_no && !/^[A-Z0-9]+$/.test(candidate.vehicle_no)) {
             errors.vehicle_no = 'Alphanumeric only (e.g. TN01AB1234)';
         }
-        if (formData.ideal_mileage !== '' && Number(formData.ideal_mileage) <= 0) {
+        if (candidate.ideal_mileage !== '' && Number(candidate.ideal_mileage) <= 0) {
             errors.ideal_mileage = 'Must be greater than 0';
         }
 
@@ -421,13 +432,18 @@ const VehicleList = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!validate()) return;
+        const normalizedFormData = normalizeStringFields(formData, [
+            'vehicle_no', 'vehicle_type', 'vehicle_sub_type', 'vehicle_body_type',
+            'brand_name', 'own_dedicated', 'owner_name'
+        ]);
+        setFormData(normalizedFormData);
+        if (!validate(normalizedFormData)) return;
 
         try {
             setSubmitting(true);
             let res;
-            if (modalMode === 'add') res = await vehicleAPI.create(formData);
-            else res = await vehicleAPI.update(selectedVehicle.id, formData);
+            if (modalMode === 'add') res = await vehicleAPI.create(normalizedFormData);
+            else res = await vehicleAPI.update(selectedVehicle.id, normalizedFormData);
 
             if (res.success) {
                 setSuccessMsg(`Vehicle ${modalMode === 'add' ? 'registered' : 'updated'} successfully`);
