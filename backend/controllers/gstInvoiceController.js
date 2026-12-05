@@ -178,7 +178,7 @@ const getInvoicePeriodTotals = async (client, fromDate, toDate, productNames = [
             COALESCE(NULLIF(TRIM(la.product_name), ''), 'Unknown') AS product_name,
             COALESCE(SUM(lai.quantity), 0)::DECIMAL(12, 3) AS quantity_mt,
             COALESCE(SUM(
-                lai.quantity * COALESCE(NULLIF(lai.rcl_freight, 0), rate_card.rcl_freight, lai.kt_freight + 1)
+                lai.quantity * COALESCE(NULLIF(lai.rcl_freight, 0), rate_card.rcl_freight, lai.kt_freight)
             ), 0)::DECIMAL(12, 2) AS amount_freight
          FROM loading_advance_invoices lai
          JOIN loading_advances la ON la.id = lai.loading_advance_id

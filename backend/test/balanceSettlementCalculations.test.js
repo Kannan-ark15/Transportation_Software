@@ -30,7 +30,7 @@ test('Dedicated/Market rejects invalid or excessive commission', () => {
     assert.throws(() => calculateDedicatedSettlement({ sumIfas: 100, commissionAmount: 101 }), /cannot exceed/);
 });
 
-test('Own vehicle Driver Balance adds the calculated driver incentive to the existing balance', () => {
+test('Own vehicle Driver Balance starts with bata plus incentive and subtracts advance and other expenses', () => {
     assert.equal(calculateOwnVehicleDriverBalance({
         driverLoadingAdvance: 3000,
         driverBata: 1000,
@@ -44,5 +44,5 @@ test('Own vehicle Driver Balance adds the calculated driver incentive to the exi
         expenditure3: 0,
         deduction: 0,
         incentiveForDriver: 187.5
-    }), 1787.5);
+    }), -2212.5);
 });

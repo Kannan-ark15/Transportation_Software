@@ -300,7 +300,7 @@ const PlaceList = () => {
             const updated = { ...row, [field]: value };
             if (field === 'rcl_freight') {
                 const parsed = parseFloat(value);
-                updated.kt_freight = Number.isFinite(parsed) ? Math.floor(parsed - 1).toString() : '';
+                updated.kt_freight = Number.isFinite(parsed) ? Math.floor(parsed).toString() : '';
             }
             return updated;
         }));
@@ -331,7 +331,7 @@ const PlaceList = () => {
                 const rcl = parseFloat(row.rcl_freight);
                 const kt = row.kt_freight !== '' && row.kt_freight !== null && row.kt_freight !== undefined
                     ? row.kt_freight
-                    : (Number.isFinite(rcl) ? Math.floor(rcl - 1).toString() : '');
+                    : (Number.isFinite(rcl) ? Math.floor(rcl).toString() : '');
                 const isOpenContainer = String(row.vehicle_body_type || '').toLowerCase() === 'open container';
                 return {
                     ...row,

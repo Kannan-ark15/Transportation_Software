@@ -15,7 +15,6 @@ const calculateOwnVehicleDriverBalance = ({
     incentiveForDriver
 } = {}) => {
     const totalExpenses = [
-        driverBata,
         unloading,
         tarpaulin,
         cityTax,
@@ -27,7 +26,12 @@ const calculateOwnVehicleDriverBalance = ({
         deduction
     ].reduce((total, value) => total + Number(value || 0), 0);
 
-    return roundCurrency(Number(driverLoadingAdvance || 0) - totalExpenses + Number(incentiveForDriver || 0));
+    return roundCurrency(
+        Number(driverBata || 0)
+        + Number(incentiveForDriver || 0)
+        - Number(driverLoadingAdvance || 0)
+        - totalExpenses
+    );
 };
 
 const calculateDedicatedSettlement = ({ sumIfas, commissionAmount } = {}) => {

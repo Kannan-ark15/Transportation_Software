@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import LoadingAdvanceTable from './LoadingAdvanceTable';
 import { Loader2 } from 'lucide-react';
 import { normalizeStringFields } from '../utils/textNormalization';
-const emptyInvoice = { invoice_number: '', place_id: '', to_place: '', dealer_name: '', kt_freight: '', rcl_freight: '', quantity: '' };
+const emptyInvoice = { invoice_number: '', place_id: '', to_place: '', dealer_name: '', kt_freight: '', rcl_freight: '', unloading_rate: '', quantity: '' };
 const emptyForm = { vehicle_registration_number: '', vehicle_type: '', vehicle_sub_type: '', vehicle_body_type: '', owner_name: '', owner_type: '', product_name: '', invoice_date: '', invoices: [emptyInvoice], driver_bata: '', unloading: '', tarpaulin: '', city_tax: '', maintenance: '', pump_name: '', fuel_litre: '', fuel_rate: '', driver_name: '', driver_loading_advance: '', tds: '' };
 const getLastEditedDriverName = (drivers = []) => {
     if (!Array.isArray(drivers) || drivers.length === 0) return '';
@@ -66,7 +66,10 @@ const LoadingAdvance = () => {
     const loginPrefix = (() => { try { return JSON.parse(localStorage.getItem('auth_user') || '{}')?.login_prefix; } catch { return undefined; } })();
     const isContainer = String(form.vehicle_body_type || '').toLowerCase().includes('container');
     const sumIfas = form.invoices.reduce((s, i) => s + (Number(i.quantity) || 0) * (Number(i.kt_freight) || 0), 0);
-    const unloadingCharges = Number(form.unloading) || 0;
+    const unloadingCharges = Number(form.invoices.reduce(
+        (sum, invoice) => sum + (Number(invoice.quantity) || 0) * (Number(invoice.unloading_rate) || 0),
+        0
+    ).toFixed(2));
     const tarpaulinVal = isContainer ? 0 : (Number(form.tarpaulin) || 0);
     const cityTax = Number(form.city_tax) || 0;
     const maintenance = Number(form.maintenance) || 0;
@@ -170,8 +173,8 @@ const LoadingAdvance = () => {
     const updateInvoice = (idx, patch) => setForm(f => ({ ...f, invoices: f.invoices.map((inv, i) => i === idx ? { ...inv, ...patch } : inv) }));
     const addInvoice = () => setForm(f => ({ ...f, invoices: [...f.invoices, emptyInvoice] }));
     const removeInvoice = (idx) => setForm(f => ({ ...f, invoices: f.invoices.filter((_, i) => i !== idx) }));
-    const onProductChange = (val) => setForm(f => ({ ...f, product_name: val, invoices: [emptyInvoice], driver_bata: '', unloading: '', tarpaulin: '', city_tax: '', maintenance: '' }));
-    const onPlaceChange = async (idx, placeId) => { const place = places.find(p => String(p.id) === String(placeId)); updateInvoice(idx, { place_id: placeId, to_place: place?.to_place || '', dealer_name: '' }); try { const res = await placeAPI.getById(placeId); const cards = res.success ? (res.data.rate_cards || []) : []; const vt = form.vehicle_type, vst = form.vehicle_sub_type, vbt = form.vehicle_body_type; const match = cards.find(rc => rc.vehicle_type === vt && rc.vehicle_sub_type === vst && rc.vehicle_body_type === vbt) || cards[0]; if (match) { updateInvoice(idx, { kt_freight: match.kt_freight ?? '', rcl_freight: match.rcl_freight ?? '' }); setForm(f => ({ ...f, driver_bata: match.driver_bata ?? f.driver_bata, unloading: match.unloading ?? f.unloading, tarpaulin: String(vbt || '').toLowerCase().includes('container') ? 0 : (match.tarpaulin ?? f.tarpaulin), city_tax: match.city_tax ?? f.city_tax, maintenance: match.maintenance ?? f.maintenance, driver_loading_advance: f.driver_loading_advance || match.advance || '' })); } } catch { } };
+    const onProductChange = (val) => setForm(f => ({ ...f, product_name: val, invoices: [emptyInvoice], unloading: '', driver_bata: '', tarpaulin: '', city_tax: '', maintenance: '' }));
+    const onPlaceChange = async (idx, placeId) => { const place = places.find(p => String(p.id) === String(placeId)); updateInvoice(idx, { place_id: placeId, to_place: place?.to_place || '', dealer_name: '', unloading_rate: '' }); try { const res = await placeAPI.getById(placeId); const cards = res.success ? (res.data.rate_cards || []) : []; const vt = form.vehicle_type, vst = form.vehicle_sub_type, vbt = form.vehicle_body_type; const match = cards.find(rc => rc.vehicle_type === vt && rc.vehicle_sub_type === vst && rc.vehicle_body_type === vbt) || cards[0]; if (match) { updateInvoice(idx, { kt_freight: match.kt_freight ?? '', rcl_freight: match.rcl_freight ?? '', unloading_rate: match.unloading ?? '' }); setForm(f => ({ ...f, driver_bata: match.driver_bata ?? f.driver_bata, tarpaulin: String(vbt || '').toLowerCase().includes('container') ? 0 : (match.tarpaulin ?? f.tarpaulin), city_tax: match.city_tax ?? f.city_tax, maintenance: match.maintenance ?? f.maintenance, driver_loading_advance: f.driver_loading_advance || match.advance || '' })); } } catch { } };
 
     const onPumpChange = (val) => { const p = pumps.find(x => x.pump_name === val); setForm(f => ({ ...f, pump_name: val, fuel_rate: p?.rate ?? f.fuel_rate })); };
     const isEmpty = (v) => v === '' || v === null || v === undefined;
@@ -184,14 +187,13 @@ const LoadingAdvance = () => {
         const baseRequired = isEmpty(normalizedForm.vehicle_registration_number)
             || isEmpty(normalizedForm.product_name)
             || isEmpty(normalizedForm.invoice_date)
-            || isEmpty(normalizedForm.driver_bata)
-            || isEmpty(normalizedForm.unloading);
+            || isEmpty(normalizedForm.driver_bata);
         const fuelRequired = !isDedicated
             && (isEmpty(normalizedForm.pump_name) || isEmpty(normalizedForm.fuel_litre) || isEmpty(normalizedForm.fuel_rate));
         const advanceRequired = !isDedicated && isEmpty(normalizedForm.driver_loading_advance);
         if (baseRequired || fuelRequired || advanceRequired) return setError('Please fill all mandatory fields');
         if (!isCommissioned && isEmpty(normalizedForm.driver_name)) return setError('Driver name is required');
-        if (normalizedForm.invoices.some(i => isEmpty(i.invoice_number) || isEmpty(i.to_place) || isEmpty(i.dealer_name) || isEmpty(i.quantity) || isEmpty(i.kt_freight))) {
+        if (normalizedForm.invoices.some(i => isEmpty(i.invoice_number) || isEmpty(i.to_place) || isEmpty(i.dealer_name) || isEmpty(i.quantity) || isEmpty(i.kt_freight) || isEmpty(i.unloading_rate))) {
             return setError('Please fill all invoice fields');
         }
         try {
@@ -202,6 +204,7 @@ const LoadingAdvance = () => {
             }));
             const res = await loadingAdvanceAPI.create({
                 ...normalizedForm,
+                unloading: unloadingCharges,
                 invoices,
                 commission_pct: commissionPct,
                 login_prefix: loginPrefix
@@ -313,7 +316,7 @@ const LoadingAdvance = () => {
                                             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Manual Entry</p>
                                             <div className="grid grid-cols-2 gap-2">
                                                 <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Driver Bata</Label><Input className={inputClassName} type="number" step="0.01" value={form.driver_bata} onChange={e => setForm(f => ({ ...f, driver_bata: e.target.value }))} /></div>
-                                                <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Unloading Charges</Label><Input className={inputClassName} type="number" step="0.01" value={form.unloading} onChange={e => setForm(f => ({ ...f, unloading: e.target.value }))} /></div>
+                                                <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Unloading Charges (Rate × Qty)</Label><Input className={inputClassName} type="number" step="0.01" disabled value={unloadingCharges.toFixed(2)} /></div>
                                                 <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Tarpaulin</Label><Input className={inputClassName} type="number" step="0.01" disabled={isContainer} value={isContainer ? 0 : form.tarpaulin} onChange={e => setForm(f => ({ ...f, tarpaulin: e.target.value }))} /></div>
                                                 <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>City Tax</Label><Input className={inputClassName} type="number" step="0.01" value={form.city_tax} onChange={e => setForm(f => ({ ...f, city_tax: e.target.value }))} /></div>
                                                 <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Maintenance</Label><Input className={inputClassName} type="number" step="0.01" value={form.maintenance} onChange={e => setForm(f => ({ ...f, maintenance: e.target.value }))} /></div>

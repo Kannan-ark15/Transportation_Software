@@ -90,7 +90,7 @@ const RateCardList = () => {
     useEffect(() => {
         const rcl = parseFloat(formData.rcl_freight) || 0;
         if (rcl > 0) {
-            const kt = Math.floor(rcl - 1);
+            const kt = Math.floor(rcl);
             setFormData(prev => ({ ...prev, kt_freight: kt.toString() }));
         } else {
             setFormData(prev => ({ ...prev, kt_freight: '' }));
@@ -133,7 +133,7 @@ const RateCardList = () => {
                 // Auto-calc KT if missing
                 if (!mappedData.kt_freight) {
                     const parsedRcl = parseFloat(mappedData.rcl_freight);
-                    mappedData.kt_freight = Number.isFinite(parsedRcl) ? Math.floor(parsedRcl - 1).toString() : '';
+                    mappedData.kt_freight = Number.isFinite(parsedRcl) ? Math.floor(parsedRcl).toString() : '';
                 }
 
                 try {
@@ -456,7 +456,7 @@ const RateCardList = () => {
                                     <span className="text-2xl font-black text-white">
                                         {formData.kt_freight ? `Ã¢â€šÂ¹${formData.kt_freight}` : '--'}
                                     </span>
-                                    <span className="text-[9px] text-blue-200 mt-1 opacity-75">Calculation: Floor(RCL) - 1</span>
+                                    <span className="text-[9px] text-blue-200 mt-1 opacity-75">Calculation: Floor(RCL)</span>
                                 </div>
                             </div>
                         </div>

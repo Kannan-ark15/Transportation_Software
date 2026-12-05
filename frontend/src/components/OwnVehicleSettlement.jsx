@@ -78,7 +78,6 @@ const OwnVehicleSettlement = () => {
     const getCalculatedDriverBalance = (row) => {
         const manual = getManualFields(row.acknowledgement_id);
         const totalExpenses =
-            toNumber(row.driver_bata) +
             toNumber(row.unloading) +
             toNumber(row.tarpaulin) +
             toNumber(row.city_tax) +
@@ -89,7 +88,12 @@ const OwnVehicleSettlement = () => {
             toNumber(manual.expenditure_3) +
             toNumber(manual.deduction);
 
-        return Number((toNumber(row.driver_loading_advance) - totalExpenses + toNumber(row.incentive_for_driver)).toFixed(2));
+        return Number((
+            toNumber(row.driver_bata) +
+            toNumber(row.incentive_for_driver) -
+            toNumber(row.driver_loading_advance) -
+            totalExpenses
+        ).toFixed(2));
     };
 
     const getDriverBalance = (row) => {

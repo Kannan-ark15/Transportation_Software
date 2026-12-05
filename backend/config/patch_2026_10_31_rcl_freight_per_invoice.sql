@@ -1,6 +1,6 @@
 -- Patch Date: 2026-10-31
 -- Purpose: Preserve the actual RCL freight used for every loading-advance invoice.
--- GST bills must use this value instead of assuming RCL = KT + 1.
+-- GST bills must use this value instead of assuming RCL = KT.
 
 BEGIN;
 
@@ -27,7 +27,7 @@ SET rcl_freight = COALESCE((
       AND rc.vehicle_body_type IS NOT DISTINCT FROM la.vehicle_body_type
     ORDER BY prc.id
     LIMIT 1
-), lai.kt_freight + 1)
+), lai.kt_freight)
 WHERE lai.rcl_freight IS NULL;
 
 COMMIT;

@@ -153,7 +153,7 @@ const upsertPlaceRateCardFromTransaction = async (client, rateCardData) => {
         : Number(rcl_freight);
     const effectiveRclFreight = Number.isFinite(parsedRclFreight)
         ? parsedRclFreight
-        : parsedKtFreight + 1;
+        : parsedKtFreight;
     const parsedDriverBata = Number(driver_bata) || 0;
     const parsedAdvance = Number(advance) || 0;
     const parsedUnloading = Number(unloading) || 0;
@@ -380,7 +380,6 @@ const createLoadingAdvance = async (req, res, next) => {
         if (!isCommissioned && !driver_name) return res.status(400).json({ success: false, message: 'Driver name is required' });
         const commission_pct = isCommissioned ? 6 : 0;
         const parsedDriverBata = Number(driver_bata) || 0;
-        const parsedUnloading = Number(unloading) || 0;
         const parsedTarpaulin = (String(vehicle_body_type || '').toLowerCase().includes('container')) ? 0 : (Number(tarpaulin) || 0);
         const parsedCityTax = Number(city_tax) || 0;
         const parsedMaintenance = Number(maintenance) || 0;
@@ -436,7 +435,15 @@ const createLoadingAdvance = async (req, res, next) => {
             const parsedRateCardRcl = Number(rateCard?.rcl_freight);
             const parsedRcl = Number.isFinite(parsedRateCardRcl)
                 ? parsedRateCardRcl
-                : (Number.isFinite(parsedInputRcl) ? parsedInputRcl : parsedKt + 1);
+                : (Number.isFinite(parsedInputRcl) ? parsedInputRcl : parsedKt);
+            const parsedInputUnloadingRate = Number(inv.unloading_rate);
+            const requestedUnloadingRate = Number.isFinite(parsedInputUnloadingRate)
+                ? parsedInputUnloadingRate
+                : (Number(unloading) || 0);
+            const parsedRateCardUnloading = Number(rateCard?.unloading);
+            const unloadingRate = Number.isFinite(parsedRateCardUnloading)
+                ? parsedRateCardUnloading
+                : requestedUnloadingRate;
             const ifa_amount = Number.isFinite(parsedQty) && Number.isFinite(parsedKt) ? parsedQty * parsedKt : 0;
             invoiceRows.push({
                 place_id: place.id,
@@ -444,13 +451,18 @@ const createLoadingAdvance = async (req, res, next) => {
                 to_place: resolvedToPlace,
                 dealer_name,
                 kt_freight: parsedKt || 0,
-                rcl_freight: Number.isFinite(parsedRcl) ? parsedRcl : (parsedKt || 0) + 1,
+                rcl_freight: Number.isFinite(parsedRcl) ? parsedRcl : (parsedKt || 0),
                 quantity: parsedQty || 0,
+                unloading_rate: Number.isFinite(unloadingRate) ? unloadingRate : 0,
                 ifa_amount
             });
         }
 
         const parsedDriverLoadingAdvance = Number(driver_loading_advance) || 0;
+        const parsedUnloading = Number(invoiceRows.reduce(
+            (sum, row) => sum + ((Number(row.quantity) || 0) * (Number(row.unloading_rate) || 0)),
+            0
+        ).toFixed(2));
         const sum_ifas = invoiceRows.reduce((s, r) => s + (Number(r.ifa_amount) || 0), 0);
         const commission_amount = isCommissioned
             ? Number(((sum_ifas * commission_pct) / 100).toFixed(2))
@@ -538,7 +550,7 @@ const createLoadingAdvance = async (req, res, next) => {
                 rcl_freight: inv.rcl_freight,
                 driver_bata: parsedDriverBata,
                 advance: parsedDriverLoadingAdvance,
-                unloading: parsedUnloading,
+                unloading: inv.unloading_rate,
                 tarpaulin: parsedTarpaulin,
                 city_tax: parsedCityTax,
                 maintenance: parsedMaintenance
