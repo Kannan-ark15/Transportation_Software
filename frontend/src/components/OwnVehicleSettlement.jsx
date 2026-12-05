@@ -377,9 +377,9 @@ const OwnVehicleSettlement = () => {
                 <CardHeader className="border-b border-slate-100 pb-4">
                     <CardTitle className="text-2xl font-bold text-slate-900 flex items-center gap-2">
                         <WalletCards className="w-6 h-6 text-blue-600" />
-                        Own Vehicles
+                        Driver Settlement
                     </CardTitle>
-                    <p className="text-sm text-slate-500">Driver Balance Settlement</p>
+                    <p className="text-sm text-slate-500">Own Vehicle Driver Balance Settlement</p>
                 </CardHeader>
                 <CardContent className="space-y-6 pt-6">
                     {error && <div className="p-3 bg-red-50 border border-red-100 text-red-600 rounded-md text-sm">{error}</div>}
