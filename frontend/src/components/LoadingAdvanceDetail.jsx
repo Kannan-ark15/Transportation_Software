@@ -90,7 +90,7 @@ const LoadingAdvanceDetail = () => {
     const tripBalance = Number.isFinite(savedTripBalance) ? savedTripBalance : calculatedTripBalance;
 
     return (
-        <div className="space-y-6 pb-6">
+        <div className="space-y-4 pb-4">
             <div className="flex justify-between items-center">
                 <Button variant="outline" onClick={() => navigate(-1)} className="flex items-center gap-2">
                     <ChevronLeft className="w-4 h-4" />
@@ -104,26 +104,26 @@ const LoadingAdvanceDetail = () => {
 
             {/* Summary Dashboard */}
             <Card className="border-none shadow-md bg-gradient-to-r from-blue-50 to-slate-50">
-                <CardHeader className="border-b border-blue-100">
-                    <CardTitle className="text-2xl font-bold text-slate-900">Voucher Summary</CardTitle>
+                <CardHeader className="border-b border-blue-100 pb-3">
+                    <CardTitle className="text-xl font-bold text-slate-900">Voucher Summary</CardTitle>
                 </CardHeader>
-                <CardContent className="pt-6">
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                        <div className="space-y-2">
+                <CardContent className="pt-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        <div className="space-y-1">
                             <p className="text-xs text-slate-600 font-semibold uppercase">Voucher Number</p>
-                            <p className="text-2xl font-bold text-slate-900">{voucher.voucher_number}</p>
+                            <p className="text-lg font-bold text-slate-900">{voucher.voucher_number}</p>
                         </div>
-                        <div className="space-y-2">
+                        <div className="space-y-1">
                             <p className="text-xs text-slate-600 font-semibold uppercase">Vehicle</p>
-                            <p className="text-lg font-semibold text-slate-900">{voucher.vehicle_registration_number}</p>
+                            <p className="text-base font-semibold text-slate-900">{voucher.vehicle_registration_number}</p>
                         </div>
-                        <div className="space-y-2">
+                        <div className="space-y-1">
                             <p className="text-xs text-slate-600 font-semibold uppercase">Driver</p>
-                            <p className="text-lg font-semibold text-slate-900">{voucher.driver_name || '-'}</p>
+                            <p className="text-base font-semibold text-slate-900">{voucher.driver_name || '-'}</p>
                         </div>
-                        <div className="space-y-2">
+                        <div className="space-y-1">
                             <p className="text-xs text-slate-600 font-semibold uppercase">Date</p>
-                            <p className="text-lg font-semibold text-slate-900">
+                            <p className="text-base font-semibold text-slate-900">
                                 {voucher.voucher_datetime ? new Date(voucher.voucher_datetime).toLocaleDateString() : '-'}
                             </p>
                         </div>
@@ -136,47 +136,47 @@ const LoadingAdvanceDetail = () => {
                 <CardHeader className="pb-2 bg-blue-50 border-b border-blue-100 rounded-t-lg">
                     <CardTitle className="text-lg font-semibold text-blue-900">Trip & Voucher Information</CardTitle>
                 </CardHeader>
-                <CardContent className="pt-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <CardContent className="pt-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                         <div className="space-y-1">
                             <Label className="text-slate-600">Voucher Number</Label>
-                            <Input disabled value={voucher.voucher_number || ''} className="bg-slate-50" />
+                            <Input disabled value={voucher.voucher_number || ''} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Voucher Date & Time</Label>
-                            <Input disabled value={voucher.voucher_datetime ? new Date(voucher.voucher_datetime).toLocaleString() : '-'} className="bg-slate-50" />
+                            <Input disabled value={voucher.voucher_datetime ? new Date(voucher.voucher_datetime).toLocaleString() : '-'} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Vehicle Registration Number</Label>
-                            <Input disabled value={voucher.vehicle_registration_number || ''} className="bg-slate-50" />
+                            <Input disabled value={voucher.vehicle_registration_number || ''} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Product Name</Label>
-                            <Input disabled value={voucher.product_name || ''} className="bg-slate-50" />
+                            <Input disabled value={voucher.product_name || ''} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Invoice Date</Label>
-                            <Input disabled value={voucher.invoice_date ? new Date(voucher.invoice_date).toLocaleDateString() : '-'} className="bg-slate-50" />
+                            <Input disabled value={voucher.invoice_date ? new Date(voucher.invoice_date).toLocaleDateString() : '-'} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Vehicle Type</Label>
-                            <Input disabled value={voucher.vehicle_type || ''} className="bg-slate-50" />
+                            <Input disabled value={voucher.vehicle_type || ''} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Vehicle Sub Type</Label>
-                            <Input disabled value={voucher.vehicle_sub_type || ''} className="bg-slate-50" />
+                            <Input disabled value={voucher.vehicle_sub_type || ''} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Vehicle Body Type</Label>
-                            <Input disabled value={voucher.vehicle_body_type || ''} className="bg-slate-50" />
+                            <Input disabled value={voucher.vehicle_body_type || ''} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Owner Name</Label>
-                            <Input disabled value={voucher.owner_name || ''} className="bg-slate-50" />
+                            <Input disabled value={voucher.owner_name || ''} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Owner Type</Label>
-                            <Input disabled value={voucher.owner_type || ''} className="bg-slate-50" />
+                            <Input disabled value={voucher.owner_type || ''} className="h-8 bg-slate-50 text-sm" />
                         </div>
                     </div>
                 </CardContent>
@@ -187,7 +187,7 @@ const LoadingAdvanceDetail = () => {
                 <CardHeader className="pb-2 bg-blue-50 border-b border-blue-100 rounded-t-lg">
                     <CardTitle className="text-lg font-semibold text-blue-900">Invoice Details</CardTitle>
                 </CardHeader>
-                <CardContent className="pt-6">
+                <CardContent className="pt-4">
                     {invoices.length === 0 ? (
                         <p className="text-slate-500 text-sm">No invoices found</p>
                     ) : (
@@ -195,23 +195,23 @@ const LoadingAdvanceDetail = () => {
                             <Table>
                                 <TableHeader className="bg-slate-50/60">
                                     <TableRow>
-                                        <TableHead>Sl.No</TableHead>
-                                        <TableHead>Invoice Number</TableHead>
-                                        <TableHead>To Place</TableHead>
-                                        <TableHead>Dealer Name</TableHead>
-                                        <TableHead className="text-right">Quantity</TableHead>
-                                        <TableHead className="text-right">IFA Amount</TableHead>
+                                        <TableHead className="h-9 px-3">Sl.No</TableHead>
+                                        <TableHead className="h-9 px-3">Invoice Number</TableHead>
+                                        <TableHead className="h-9 px-3">To Place</TableHead>
+                                        <TableHead className="h-9 px-3">Dealer Name</TableHead>
+                                        <TableHead className="h-9 px-3 text-right">Quantity</TableHead>
+                                        <TableHead className="h-9 px-3 text-right">IFA Amount</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
                                     {invoices.map((inv, idx) => (
                                         <TableRow key={inv.id} className="hover:bg-slate-50/40">
-                                            <TableCell className="text-xs text-slate-500">{idx + 1}</TableCell>
-                                            <TableCell className="font-medium">{inv.invoice_number}</TableCell>
-                                            <TableCell>{inv.to_place}</TableCell>
-                                            <TableCell>{inv.dealer_name}</TableCell>
-                                            <TableCell className="text-right">{Number(inv.quantity || 0).toFixed(3)}</TableCell>
-                                            <TableCell className="text-right font-semibold">₹{Number(inv.ifa_amount || 0).toFixed(2)}</TableCell>
+                                            <TableCell className="px-3 py-2 text-xs text-slate-500">{idx + 1}</TableCell>
+                                            <TableCell className="px-3 py-2 text-sm font-medium">{inv.invoice_number}</TableCell>
+                                            <TableCell className="px-3 py-2 text-sm">{inv.to_place}</TableCell>
+                                            <TableCell className="px-3 py-2 text-sm">{inv.dealer_name}</TableCell>
+                                            <TableCell className="px-3 py-2 text-right text-sm">{Number(inv.quantity || 0).toFixed(3)}</TableCell>
+                                            <TableCell className="px-3 py-2 text-right text-sm font-semibold">₹{Number(inv.ifa_amount || 0).toFixed(2)}</TableCell>
                                         </TableRow>
                                     ))}
                                 </TableBody>
@@ -226,43 +226,43 @@ const LoadingAdvanceDetail = () => {
                 <CardHeader className="pb-2 bg-blue-50 border-b border-blue-100 rounded-t-lg">
                     <CardTitle className="text-lg font-semibold text-blue-900">Charges & Predefined Trip Expenses</CardTitle>
                 </CardHeader>
-                <CardContent className="pt-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <CardContent className="pt-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                         <div className="space-y-1">
                             <Label className="text-slate-600">Sum of all IFAs</Label>
-                            <Input disabled value={sumIfas.toFixed(2)} className="bg-slate-50 font-semibold text-lg" />
+                            <Input disabled value={sumIfas.toFixed(2)} className="h-8 bg-slate-50 text-sm font-semibold" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Commission %</Label>
-                            <Input disabled value={commissionPct.toFixed(0)} className="bg-slate-50" />
+                            <Input disabled value={commissionPct.toFixed(0)} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Commission Amount</Label>
-                            <Input disabled value={commissionAmt.toFixed(0)} className="bg-slate-50" />
+                            <Input disabled value={commissionAmt.toFixed(0)} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Driver Bata</Label>
-                            <Input disabled value={driverBata.toFixed(2)} className="bg-slate-50" />
+                            <Input disabled value={driverBata.toFixed(2)} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Unloading Charges</Label>
-                            <Input disabled value={unloading.toFixed(2)} className="bg-slate-50" />
+                            <Input disabled value={unloading.toFixed(2)} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Tarpaulin</Label>
-                            <Input disabled value={tarpaulin.toFixed(2)} className="bg-slate-50" />
+                            <Input disabled value={tarpaulin.toFixed(2)} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">City Tax</Label>
-                            <Input disabled value={cityTax.toFixed(2)} className="bg-slate-50" />
+                            <Input disabled value={cityTax.toFixed(2)} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Maintenance</Label>
-                            <Input disabled value={maintenance.toFixed(2)} className="bg-slate-50" />
+                            <Input disabled value={maintenance.toFixed(2)} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Total Expenses</Label>
-                            <Input disabled value={expenseSum.toFixed(2)} className="bg-slate-50" />
+                            <Input disabled value={expenseSum.toFixed(2)} className="h-8 bg-slate-50 text-sm" />
                         </div>
                     </div>
                 </CardContent>
@@ -273,27 +273,27 @@ const LoadingAdvanceDetail = () => {
                 <CardHeader className="pb-2 bg-blue-50 border-b border-blue-100 rounded-t-lg">
                     <CardTitle className="text-lg font-semibold text-blue-900">Fuel & Pump Details</CardTitle>
                 </CardHeader>
-                <CardContent className="pt-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <CardContent className="pt-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                         <div className="space-y-1">
                             <Label className="text-slate-600">Pump Name</Label>
-                            <Input disabled value={voucher.pump_name || ''} className="bg-slate-50" />
+                            <Input disabled value={voucher.pump_name || ''} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Fuel Litre</Label>
-                            <Input disabled value={Number(voucher.fuel_litre || 0).toFixed(2)} className="bg-slate-50" />
+                            <Input disabled value={Number(voucher.fuel_litre || 0).toFixed(2)} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Fuel Rate</Label>
-                            <Input disabled value={Number(voucher.fuel_rate || 0).toFixed(2)} className="bg-slate-50" />
+                            <Input disabled value={Number(voucher.fuel_rate || 0).toFixed(2)} className="h-8 bg-slate-50 text-sm" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Fuel Amount</Label>
-                            <Input disabled value={fuelAmount.toFixed(2)} className="bg-slate-50 font-semibold text-lg" />
+                            <Input disabled value={fuelAmount.toFixed(2)} className="h-8 bg-slate-50 text-sm font-semibold" />
                         </div>
                         <div className="space-y-1">
                             <Label className="text-slate-600">TDS (Tax Deducted at Source)</Label>
-                            <Input disabled value={tdsAmount.toFixed(2)} className="bg-slate-50" />
+                            <Input disabled value={tdsAmount.toFixed(2)} className="h-8 bg-slate-50 text-sm" />
                         </div>
                     </div>
                 </CardContent>
@@ -304,23 +304,23 @@ const LoadingAdvanceDetail = () => {
                 <CardHeader className="border-b border-green-100 pb-2">
                     <CardTitle className="text-lg font-semibold text-green-900">Financial Summary</CardTitle>
                 </CardHeader>
-                <CardContent className="pt-6">
-                    <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-                        <div className="space-y-2 p-4 bg-white rounded-lg border border-green-100">
+                <CardContent className="pt-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        <div className="space-y-2 p-3 bg-white rounded-lg border border-green-100">
                             <p className="text-xs text-slate-600 font-semibold uppercase">Sum of IFAs</p>
-                            <p className="text-2xl font-bold text-green-700">₹{sumIfas.toFixed(2)}</p>
+                            <p className="text-xl font-bold text-green-700">₹{sumIfas.toFixed(2)}</p>
                         </div>
-                        <div className="space-y-2 p-4 bg-white rounded-lg border border-orange-100">
+                        <div className="space-y-2 p-3 bg-white rounded-lg border border-orange-100">
                             <p className="text-xs text-slate-600 font-semibold uppercase">Total Deductions</p>
                             <p className="text-lg font-bold text-orange-700">₹{(commissionAmt + (Number(voucher.driver_loading_advance) || 0) + fuelAmount + tdsAmount).toFixed(2)}</p>
                         </div>
-                        <div className="space-y-2 p-4 bg-white rounded-lg border border-blue-100">
+                        <div className="space-y-2 p-3 bg-white rounded-lg border border-blue-100">
                             <p className="text-xs text-slate-600 font-semibold uppercase">Fuel Amount</p>
                             <p className="text-lg font-bold text-blue-700">₹{fuelAmount.toFixed(2)}</p>
                         </div>
-                        <div className="space-y-2 p-4 bg-white rounded-lg border border-orange-100">
+                        <div className="space-y-2 p-3 bg-white rounded-lg border border-orange-100">
                             <p className="text-xs text-slate-600 font-semibold uppercase">Trip Balance</p>
-                            <p className={`text-2xl font-bold ${tripBalance >= 0 ? 'text-green-700' : 'text-red-700'}`}>₹{tripBalance.toFixed(2)}</p>
+                            <p className={`text-xl font-bold ${tripBalance >= 0 ? 'text-green-700' : 'text-red-700'}`}>₹{tripBalance.toFixed(2)}</p>
                         </div>
                     </div>
                 </CardContent>
