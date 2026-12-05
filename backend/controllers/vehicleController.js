@@ -5,7 +5,7 @@ const vehicleFields = [
     'vehicle_no', 'vehicle_type', 'vehicle_sub_type', 'vehicle_body_type', 'brand_name',
     'own_dedicated', 'owner_name', 'vehicle_financial_status', 'recommended_km', 'ideal_mileage', 'engine_no', 'chasis_no',
     'pollution_no', 'pollution_expiry_date', 'permit_no', 'permit_from_date',
-    'permit_till_date', 'insurance_no', 'insurance_base_value', 'gst_percent', 'gst_value',
+    'permit_till_date', 'insurance_no', 'insurance_expiry_date', 'insurance_base_value', 'gst_percent', 'gst_value',
     'insurance_amount', 'fc_no', 'fc_from_date', 'fc_till_date', 'status'
 ];
 
@@ -97,6 +97,7 @@ const validateVehiclePayload = (vehicleData) => {
     ];
     const insuranceRequiredFields = [
         'insurance_no',
+        'insurance_expiry_date',
         'insurance_base_value'
     ];
 

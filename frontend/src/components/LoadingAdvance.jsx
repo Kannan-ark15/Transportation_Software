@@ -58,6 +58,7 @@ const isVehicleEligibleForLoadingAdvance = (vehicle) => (
     isDateAfterToday(vehicle.pollution_expiry_date)
     && isDateAfterToday(vehicle.permit_till_date)
     && isDateAfterToday(vehicle.fc_till_date)
+    && isDateAfterToday(vehicle.insurance_expiry_date)
 );
 
 const LoadingAdvance = () => {

@@ -93,6 +93,7 @@ const VehicleList = () => {
         permit_till_date: '',
         permit_document: null,
         insurance_no: '',
+        insurance_expiry_date: '',
         insurance_base_value: '',
         gst_percent: '',
         gst_value: 0,
@@ -138,9 +139,9 @@ const VehicleList = () => {
         if (isInsuranceRequired) return;
 
         setFormErrors(prev => {
-            if (!prev.insurance_no && !prev.insurance_base_value) return prev;
+            if (!prev.insurance_no && !prev.insurance_expiry_date && !prev.insurance_base_value) return prev;
 
-            const { insurance_no, insurance_base_value, ...remainingErrors } = prev;
+            const { insurance_no, insurance_expiry_date, insurance_base_value, ...remainingErrors } = prev;
             return remainingErrors;
         });
     }, [isInsuranceRequired]);
@@ -268,6 +269,7 @@ const VehicleList = () => {
                     permit_till_date: parseDate(row['Permit Till']) || parseDate(row['permit_till_date']),
                     fc_from_date: parseDate(row['FC From']) || parseDate(row['fc_from_date']),
                     fc_till_date: parseDate(row['FC Till']) || parseDate(row['fc_till_date']),
+                    insurance_expiry_date: parseDate(row['Insurance Expiry']) || parseDate(row['insurance_expiry_date']),
 
                     // Document numbers (Compliance is optional)
                     pollution_no: row['Pollution No'] || row['pollution_no'] || '',
@@ -349,6 +351,7 @@ const VehicleList = () => {
                 permit_till_date: '',
                 permit_document: null,
                 insurance_no: '',
+                insurance_expiry_date: '',
                 insurance_base_value: '',
                 gst_percent: '',
                 gst_value: 0,
@@ -383,6 +386,7 @@ const VehicleList = () => {
                 permit_till_date: '',
                 permit_document: null,
                 insurance_no: '',
+                insurance_expiry_date: '',
                 insurance_base_value: '',
                 gst_percent: '',
                 gst_value: 0,
@@ -410,7 +414,7 @@ const VehicleList = () => {
             : [
                 'vehicle_no', 'vehicle_type', 'vehicle_sub_type', 'vehicle_body_type',
                 'brand_name', 'own_dedicated', 'owner_name', 'recommended_km', 'ideal_mileage',
-                ...(candidateInsuranceRequired ? ['insurance_no', 'insurance_base_value'] : [])
+                ...(candidateInsuranceRequired ? ['insurance_no', 'insurance_expiry_date', 'insurance_base_value'] : [])
             ];
 
         mandatoryFields.forEach(field => {
@@ -859,6 +863,10 @@ const VehicleList = () => {
                                 <div className="space-y-2 col-span-2">
                                     <Label htmlFor="insurance_no" className={cn(isInsuranceRequired && "required")}>Policy Number</Label>
                                     <Input id="insurance_no" value={formData.insurance_no} onChange={e => setFormData({ ...formData, insurance_no: e.target.value })} />
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="insurance_expiry_date" className={cn(isInsuranceRequired && "required")}>Expiry Date</Label>
+                                    <Input id="insurance_expiry_date" type="date" value={formData.insurance_expiry_date} onChange={e => setFormData({ ...formData, insurance_expiry_date: e.target.value })} />
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="base_value" className={cn(isInsuranceRequired && "required")}>Base Value</Label>

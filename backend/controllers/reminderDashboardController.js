@@ -52,6 +52,21 @@ const getReminderDashboard = async (req, res, next) => {
 
                 SELECT
                     'Masters'::TEXT AS category,
+                    'Vehicle Insurance Expiry'::TEXT AS item,
+                    v.vehicle_no::TEXT AS vehicle_party,
+                    v.insurance_expiry_date::DATE AS due_date,
+                    NULL::DECIMAL(12, 2) AS amount,
+                    FALSE AS default_settled,
+                    COALESCE(v.updated_at, v.created_at, CURRENT_TIMESTAMP) AS fifo_order_ts,
+                    ('MASTER_VEHICLE_INSURANCE_EXPIRY_' || v.id)::TEXT AS reminder_key
+                FROM vehicles v
+                WHERE v.insurance_expiry_date IS NOT NULL
+                  AND COALESCE(v.status, 'Active') = 'Active'
+
+                UNION ALL
+
+                SELECT
+                    'Masters'::TEXT AS category,
                     'Driver License Expiry'::TEXT AS item,
                     d.driver_name::TEXT AS vehicle_party,
                     d.license_exp_date::DATE AS due_date,
