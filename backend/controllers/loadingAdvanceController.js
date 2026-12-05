@@ -361,7 +361,7 @@ const createLoadingAdvance = async (req, res, next) => {
         const ownerId = ownerRes.rows[0].id;
 
         let driverId = null;
-        if (!isCommissioned) {
+        if (!isCommissioned && !isOwn) {
             const driverRes = await client.query(
                 `SELECT id
                  FROM drivers
@@ -379,7 +379,7 @@ const createLoadingAdvance = async (req, res, next) => {
         }
         const fromPlaceAliases = getFromPlaceAliasesForPrefix(login_prefix);
 
-        if (!isCommissioned && !driver_name) return res.status(400).json({ success: false, message: 'Driver name is required' });
+        if (!isCommissioned && !isOwn && !driver_name) return res.status(400).json({ success: false, message: 'Driver name is required' });
         const commission_pct = isCommissioned ? 6 : 0;
         const parsedDriverBata = Number(driver_bata) || 0;
         const parsedTarpaulin = (String(vehicle_body_type || '').toLowerCase().includes('container')) ? 0 : (Number(tarpaulin) || 0);
@@ -460,7 +460,7 @@ const createLoadingAdvance = async (req, res, next) => {
             });
         }
 
-        const parsedDriverLoadingAdvance = Number(driver_loading_advance) || 0;
+        const parsedDriverLoadingAdvance = isOwn ? 0 : (Number(driver_loading_advance) || 0);
         const parsedUnloading = Number(invoiceRows.reduce(
             (sum, row) => sum + ((Number(row.quantity) || 0) * (Number(row.unloading_rate) || 0)),
             0
@@ -472,8 +472,8 @@ const createLoadingAdvance = async (req, res, next) => {
         const expenseSum = parsedDriverBata + parsedUnloading + parsedTarpaulin + parsedCityTax + parsedMaintenance;
         const predefined_expenses = commission_amount + parsedUnloading + parsedTarpaulin + parsedCityTax + parsedMaintenance;
         const gross_amount = isCommissioned ? (commission_amount - expenseSum) : (sum_ifas - expenseSum);
-        const parsedTds = Number(tds) || 0;
-        const trip_balance = sum_ifas - (commission_amount + parsedDriverLoadingAdvance + (parsedFuelLitre * parsedFuelRate) + parsedTds);
+        const parsedTds = isOwn ? 0 : (Number(tds) || 0);
+        const trip_balance = isOwn ? 0 : sum_ifas - (commission_amount + parsedDriverLoadingAdvance + (parsedFuelLitre * parsedFuelRate) + parsedTds);
 
         const voucher_number = await buildVoucherNumber(login_prefix);
         const firstInv = invoiceRows[0];
@@ -510,7 +510,7 @@ const createLoadingAdvance = async (req, res, next) => {
             parsedFuelLitre,
             parsedFuelRate,
             fuel_amount,
-            isDedicated ? (driver_name || null) : (isCommissioned ? null : driver_name),
+            isOwn ? null : (isDedicated ? (driver_name || null) : (isCommissioned ? null : driver_name)),
             driverId,
             parsedDriverLoadingAdvance,
             trip_balance,

@@ -134,11 +134,14 @@ const buildIncentiveMetrics = async (client, source, runMetrics, acknowledgement
     };
 };
 
-const resolveAcknowledgementFuel = async (client, source, input = {}) => {
+const resolveOwnVehicleSummary = async (client, source, input = {}) => {
     if (String(source.owner_type || '').trim().toLowerCase() !== 'own') {
         return {
             source,
-            details: { pump_name: null, fuel_litre: null, fuel_rate: null, fuel_amount: null }
+            details: {
+                pump_name: null, fuel_litre: null, fuel_rate: null, fuel_amount: null,
+                driver_name: null, driver_id: null, driver_loading_advance: null, tds: null
+            }
         };
     }
 
@@ -158,11 +161,47 @@ const resolveAcknowledgementFuel = async (client, source, input = {}) => {
         : Number(pumpRes.rows[0].rate);
     if (!Number.isFinite(fuelRate) || fuelRate <= 0) return { error: 'Fuel Rate must be greater than 0 for own vehicles' };
 
+    const driverIdValue = isBlank(input.driver_id) ? source.driver_id : input.driver_id;
+    let driverRes;
+    if (!isBlank(driverIdValue)) {
+        const driverId = Number(driverIdValue);
+        if (!Number.isInteger(driverId) || driverId <= 0) return { error: 'Invalid active driver selection' };
+        driverRes = await client.query(
+            'SELECT id, driver_name FROM drivers WHERE id = $1 AND driver_status = TRUE',
+            [driverId]
+        );
+    } else {
+        const driverName = String(isBlank(input.driver_name) ? source.driver_name || '' : input.driver_name).trim();
+        if (!driverName) return { error: 'Driver Name is required for own vehicles' };
+        driverRes = await client.query(
+            'SELECT id, driver_name FROM drivers WHERE driver_name = $1 AND driver_status = TRUE ORDER BY id',
+            [driverName]
+        );
+        if (driverRes.rows.length > 1) return { error: 'Driver name is ambiguous; select a unique driver' };
+    }
+    if (driverRes.rows.length === 0) return { error: 'Invalid active driver selection' };
+
+    const driverLoadingAdvanceValue = isBlank(input.driver_loading_advance)
+        ? source.driver_loading_advance
+        : input.driver_loading_advance;
+    const driverLoadingAdvance = Number(driverLoadingAdvanceValue);
+    if (!Number.isFinite(driverLoadingAdvance) || driverLoadingAdvance < 0) {
+        return { error: 'Driver Loading Advance must be a valid non-negative amount' };
+    }
+
+    const tdsValue = isBlank(input.tds) ? source.tds : input.tds;
+    const tds = isBlank(tdsValue) ? 0 : Number(tdsValue);
+    if (!Number.isFinite(tds) || tds < 0) return { error: 'TDS must be a valid non-negative amount' };
+
     const details = {
         pump_name: pumpName,
         fuel_litre: fuelLitre,
         fuel_rate: fuelRate,
-        fuel_amount: fuelLitre * fuelRate
+        fuel_amount: fuelLitre * fuelRate,
+        driver_id: driverRes.rows[0].id,
+        driver_name: driverRes.rows[0].driver_name,
+        driver_loading_advance: driverLoadingAdvance,
+        tds
     };
 
     return {
@@ -185,6 +224,10 @@ const loadAcknowledgementDetail = async (db, id) => {
                 COALESCE(a.fuel_litre, la.fuel_litre) AS fuel_litre,
                 COALESCE(a.fuel_rate, la.fuel_rate) AS fuel_rate,
                 COALESCE(a.fuel_amount, la.fuel_amount) AS fuel_amount,
+                COALESCE(a.driver_id, la.driver_id) AS driver_id,
+                COALESCE(a.driver_name, la.driver_name) AS driver_name,
+                COALESCE(a.driver_loading_advance, la.driver_loading_advance) AS driver_loading_advance,
+                COALESCE(a.tds, la.tds) AS tds,
                 la.driver_bata
          FROM acknowledgements a
          JOIN loading_advances la ON la.id = a.loading_advance_id
@@ -317,12 +360,16 @@ const createAcknowledgement = async (req, res, next) => {
     const client = await pool.connect();
     let inTx = false;
     try {
-        const { loading_advance_id, items = [], last_odometer, current_odometer, pump_name, fuel_litre, fuel_rate } = req.body;
+        const {
+            loading_advance_id, items = [], last_odometer, current_odometer,
+            pump_name, fuel_litre, fuel_rate, driver_id, driver_loading_advance, tds
+        } = req.body;
         if (!loading_advance_id) return res.status(400).json({ success: false, message: 'loading_advance_id is required' });
 
         const laRes = await client.query(
             `SELECT la.id, la.voucher_number, la.vehicle_registration_number, la.voucher_datetime,
                     la.owner_type, la.pump_name, la.fuel_litre, la.fuel_rate, la.fuel_amount,
+                    la.driver_name, la.driver_id, la.driver_loading_advance, la.tds,
                     la.driver_bata, v.ideal_mileage
              FROM loading_advances la
              LEFT JOIN vehicles v ON v.vehicle_no = la.vehicle_registration_number
@@ -332,14 +379,19 @@ const createAcknowledgement = async (req, res, next) => {
         if (laRes.rows.length === 0) return res.status(400).json({ success: false, message: 'Invalid voucher selection' });
         const exists = await client.query('SELECT 1 FROM acknowledgements WHERE loading_advance_id = $1', [loading_advance_id]);
         if (exists.rows.length) return res.status(400).json({ success: false, message: 'Acknowledgement already exists for this voucher' });
+        if (String(laRes.rows[0].owner_type || '').trim().toLowerCase() === 'own' && isBlank(driver_loading_advance)) {
+            return res.status(400).json({ success: false, message: 'Driver Loading Advance is required for own vehicles' });
+        }
 
-        const fuel = await resolveAcknowledgementFuel(client, laRes.rows[0], { pump_name, fuel_litre, fuel_rate });
-        if (fuel.error) return res.status(400).json({ success: false, message: fuel.error });
+        const vehicleSummary = await resolveOwnVehicleSummary(client, laRes.rows[0], {
+            pump_name, fuel_litre, fuel_rate, driver_id, driver_loading_advance, tds
+        });
+        if (vehicleSummary.error) return res.status(400).json({ success: false, message: vehicleSummary.error });
 
-        const metrics = parseRunMetrics(fuel.source, last_odometer, current_odometer);
+        const metrics = parseRunMetrics(vehicleSummary.source, last_odometer, current_odometer);
         if (metrics.error) return res.status(400).json({ success: false, message: metrics.error });
 
-        const incentiveMetrics = await buildIncentiveMetrics(client, fuel.source, metrics);
+        const incentiveMetrics = await buildIncentiveMetrics(client, vehicleSummary.source, metrics);
         if (incentiveMetrics.error) return res.status(400).json({ success: false, message: incentiveMetrics.error });
 
         const built = await buildAcknowledgementRows(client, loading_advance_id, items);
@@ -352,8 +404,9 @@ const createAcknowledgement = async (req, res, next) => {
                 (loading_advance_id, voucher_number, voucher_status, voucher_pending_amount, last_odometer, current_odometer,
                  run_kms, mileage, ideal_mileage, mileage_difference, adjustment_type, incentive_for_driver,
                  salary_after_incentive, paycut, salary_after_paycut, net_adjustment, previous_net_adjustment,
-                 incentive_difference, incentive_average_percentage, pump_name, fuel_litre, fuel_rate, fuel_amount)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING *`,
+                 incentive_difference, incentive_average_percentage, pump_name, fuel_litre, fuel_rate, fuel_amount,
+                 driver_name, driver_id, driver_loading_advance, tds)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27) RETURNING *`,
             [
                 loading_advance_id,
                 laRes.rows[0].voucher_number,
@@ -374,10 +427,14 @@ const createAcknowledgement = async (req, res, next) => {
                 incentiveMetrics.previousNetAdjustment,
                 incentiveMetrics.incentiveDifference,
                 incentiveMetrics.incentiveAveragePercentage,
-                fuel.details.pump_name,
-                fuel.details.fuel_litre,
-                fuel.details.fuel_rate,
-                fuel.details.fuel_amount
+                vehicleSummary.details.pump_name,
+                vehicleSummary.details.fuel_litre,
+                vehicleSummary.details.fuel_rate,
+                vehicleSummary.details.fuel_amount,
+                vehicleSummary.details.driver_name,
+                vehicleSummary.details.driver_id,
+                vehicleSummary.details.driver_loading_advance,
+                vehicleSummary.details.tds
             ]
         );
         const ackId = ackRes.rows[0].id;
@@ -403,13 +460,18 @@ const updateAcknowledgement = async (req, res, next) => {
     let inTx = false;
     try {
         const id = Number(req.params.id);
-        const { items = [], last_odometer, current_odometer, loading_advance_id, pump_name, fuel_litre, fuel_rate } = req.body;
+        const {
+            items = [], last_odometer, current_odometer, loading_advance_id,
+            pump_name, fuel_litre, fuel_rate, driver_id, driver_loading_advance, tds
+        } = req.body;
         if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ success: false, message: 'Invalid acknowledgement id' });
 
         const ackRes = await client.query(
             `SELECT a.*, la.vehicle_registration_number, la.voucher_datetime, la.owner_type,
                     la.pump_name AS loading_pump_name, la.fuel_litre AS loading_fuel_litre,
                     la.fuel_rate AS loading_fuel_rate, la.fuel_amount AS loading_fuel_amount,
+                    la.driver_name AS loading_driver_name, la.driver_id AS loading_driver_id,
+                    la.driver_loading_advance AS loading_driver_loading_advance, la.tds AS loading_tds,
                     la.driver_bata, v.ideal_mileage
              FROM acknowledgements a
              JOIN loading_advances la ON la.id = a.loading_advance_id
@@ -424,7 +486,11 @@ const updateAcknowledgement = async (req, res, next) => {
             pump_name: acknowledgement.pump_name ?? acknowledgement.loading_pump_name,
             fuel_litre: acknowledgement.fuel_litre ?? acknowledgement.loading_fuel_litre,
             fuel_rate: acknowledgement.fuel_rate ?? acknowledgement.loading_fuel_rate,
-            fuel_amount: acknowledgement.fuel_amount ?? acknowledgement.loading_fuel_amount
+            fuel_amount: acknowledgement.fuel_amount ?? acknowledgement.loading_fuel_amount,
+            driver_name: acknowledgement.driver_name ?? acknowledgement.loading_driver_name,
+            driver_id: acknowledgement.driver_id ?? acknowledgement.loading_driver_id,
+            driver_loading_advance: acknowledgement.driver_loading_advance ?? acknowledgement.loading_driver_loading_advance,
+            tds: acknowledgement.tds ?? acknowledgement.loading_tds
         };
 
         if (loading_advance_id && Number(loading_advance_id) !== Number(acknowledgement.loading_advance_id)) {
@@ -434,13 +500,15 @@ const updateAcknowledgement = async (req, res, next) => {
             return res.status(400).json({ success: false, message: 'Cannot edit acknowledgement after it is linked to a settlement' });
         }
 
-        const fuel = await resolveAcknowledgementFuel(client, source, { pump_name, fuel_litre, fuel_rate });
-        if (fuel.error) return res.status(400).json({ success: false, message: fuel.error });
+        const vehicleSummary = await resolveOwnVehicleSummary(client, source, {
+            pump_name, fuel_litre, fuel_rate, driver_id, driver_loading_advance, tds
+        });
+        if (vehicleSummary.error) return res.status(400).json({ success: false, message: vehicleSummary.error });
 
-        const metrics = parseRunMetrics(fuel.source, last_odometer, current_odometer);
+        const metrics = parseRunMetrics(vehicleSummary.source, last_odometer, current_odometer);
         if (metrics.error) return res.status(400).json({ success: false, message: metrics.error });
 
-        const incentiveMetrics = await buildIncentiveMetrics(client, fuel.source, metrics, id);
+        const incentiveMetrics = await buildIncentiveMetrics(client, vehicleSummary.source, metrics, id);
         if (incentiveMetrics.error) return res.status(400).json({ success: false, message: incentiveMetrics.error });
 
         const existingRows = await client.query(
@@ -477,6 +545,10 @@ const updateAcknowledgement = async (req, res, next) => {
                  fuel_litre = $20,
                  fuel_rate = $21,
                  fuel_amount = $22,
+                 driver_name = $23,
+                 driver_id = $24,
+                 driver_loading_advance = $25,
+                 tds = $26,
                  updated_at = CURRENT_TIMESTAMP
              WHERE id = $1
              RETURNING *`,
@@ -499,10 +571,14 @@ const updateAcknowledgement = async (req, res, next) => {
                 incentiveMetrics.previousNetAdjustment,
                 incentiveMetrics.incentiveDifference,
                 incentiveMetrics.incentiveAveragePercentage,
-                fuel.details.pump_name,
-                fuel.details.fuel_litre,
-                fuel.details.fuel_rate,
-                fuel.details.fuel_amount
+                vehicleSummary.details.pump_name,
+                vehicleSummary.details.fuel_litre,
+                vehicleSummary.details.fuel_rate,
+                vehicleSummary.details.fuel_amount,
+                vehicleSummary.details.driver_name,
+                vehicleSummary.details.driver_id,
+                vehicleSummary.details.driver_loading_advance,
+                vehicleSummary.details.tds
             ]
         );
 

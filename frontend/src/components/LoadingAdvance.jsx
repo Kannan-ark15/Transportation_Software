@@ -191,9 +191,9 @@ const LoadingAdvance = () => {
             || isEmpty(normalizedForm.driver_bata);
         const fuelRequired = !isDedicated && !isOwn
             && (isEmpty(normalizedForm.pump_name) || isEmpty(normalizedForm.fuel_litre) || isEmpty(normalizedForm.fuel_rate));
-        const advanceRequired = !isDedicated && isEmpty(normalizedForm.driver_loading_advance);
+        const advanceRequired = !isDedicated && !isOwn && isEmpty(normalizedForm.driver_loading_advance);
         if (baseRequired || fuelRequired || advanceRequired) return setError('Please fill all mandatory fields');
-        if (!isCommissioned && isEmpty(normalizedForm.driver_name)) return setError('Driver name is required');
+        if (!isCommissioned && !isOwn && isEmpty(normalizedForm.driver_name)) return setError('Driver name is required');
         if (normalizedForm.invoices.some(i => isEmpty(i.invoice_number) || isEmpty(i.to_place) || isEmpty(i.dealer_name) || isEmpty(i.quantity) || isEmpty(i.kt_freight) || isEmpty(i.unloading_rate))) {
             return setError('Please fill all invoice fields');
         }
@@ -336,7 +336,7 @@ const LoadingAdvance = () => {
                                 </CardContent>
                             </Card>
 
-                            <Card className="border border-slate-100 shadow-none">
+                            {!isOwn && <Card className="border border-slate-100 shadow-none">
                                 <CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg">
                                     <CardTitle className="text-sm text-accent">Fuel, Driver & Trip Financial Summary</CardTitle>
                                 </CardHeader>
@@ -345,9 +345,9 @@ const LoadingAdvance = () => {
                                         <div className={sectionPaneClassName}>
                                             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Manual Entry</p>
                                             <div className="grid grid-cols-2 gap-2">
-                                                {!isOwn && <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${!isDedicated ? 'required' : ''}`}>Pump Name</Label><Select value={form.pump_name} onValueChange={onPumpChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select pump" /></SelectTrigger><SelectContent>{pumps.map(p => <SelectItem key={p.id} value={p.pump_name}>{p.pump_name}</SelectItem>)}</SelectContent></Select></div>}
-                                                {!isOwn && <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${!isDedicated ? 'required' : ''}`}>Fuel Litre</Label><Input className={inputClassName} type="number" step="0.01" value={form.fuel_litre} onChange={e => setForm(f => ({ ...f, fuel_litre: e.target.value }))} /></div>}
-                                                {!isOwn && <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${!isDedicated ? 'required' : ''}`}>Fuel Rate</Label><Input className={inputClassName} type="number" step="0.01" value={form.fuel_rate} onChange={e => setForm(f => ({ ...f, fuel_rate: e.target.value }))} /></div>}
+                                                <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${!isDedicated ? 'required' : ''}`}>Pump Name</Label><Select value={form.pump_name} onValueChange={onPumpChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select pump" /></SelectTrigger><SelectContent>{pumps.map(p => <SelectItem key={p.id} value={p.pump_name}>{p.pump_name}</SelectItem>)}</SelectContent></Select></div>
+                                                <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${!isDedicated ? 'required' : ''}`}>Fuel Litre</Label><Input className={inputClassName} type="number" step="0.01" value={form.fuel_litre} onChange={e => setForm(f => ({ ...f, fuel_litre: e.target.value }))} /></div>
+                                                <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${!isDedicated ? 'required' : ''}`}>Fuel Rate</Label><Input className={inputClassName} type="number" step="0.01" value={form.fuel_rate} onChange={e => setForm(f => ({ ...f, fuel_rate: e.target.value }))} /></div>
                                                 {isDedicated ? (
                                                     <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Driver Name</Label><Input className={inputClassName} placeholder="Type driver name" value={form.driver_name} onChange={e => setForm(f => ({ ...f, driver_name: e.target.value }))} /></div>
                                                 ) : (
@@ -360,14 +360,14 @@ const LoadingAdvance = () => {
                                         <div className={sectionPaneClassName}>
                                             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Loaded Details</p>
                                             <div className="grid grid-cols-2 gap-2">
-                                                {!isOwn && <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Fuel Amount</Label><Input className={inputClassName} disabled value={fuelAmount} /></div>}
+                                                <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Fuel Amount</Label><Input className={inputClassName} disabled value={fuelAmount} /></div>
                                                 <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Trip Balance</Label><Input className={inputClassName} disabled value={tripBalance} /></div>
                                                 <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Owner Type</Label><Input className={inputClassName} disabled value={form.owner_type || ''} /></div>
                                             </div>
                                         </div>
                                     </div>
                                 </CardContent>
-                            </Card>
+                            </Card>}
                         </div>
                         <div className="flex justify-end gap-2 pt-1">
                             <Button type="button" variant="outline" className="h-7 px-2.5 text-[11px]" onClick={() => { setForm({ ...emptyForm, driver_name: defaultDriverName }); fetchNextVoucher(); }} disabled={submitting}>Clear</Button>

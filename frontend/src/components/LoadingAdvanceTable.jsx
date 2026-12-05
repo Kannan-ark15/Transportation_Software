@@ -112,10 +112,10 @@ const LoadingAdvanceTable = ({ refreshKey = 0 }) => {
                                         <TableCell className="text-xs">{r.voucher_datetime ? new Date(r.voucher_datetime).toLocaleDateString() : '-'}</TableCell>
                                         <TableCell>{r.vehicle_registration_number}</TableCell>
                                         <TableCell>{r.owner_name}</TableCell>
-                                        <TableCell>{r.driver_name || '-'}</TableCell>
-                                        <TableCell>₹{Number(r.fuel_amount || 0).toFixed(2)}</TableCell>
-                                        <TableCell>₹{Number(r.driver_loading_advance || 0).toFixed(2)}</TableCell>
-                                        <TableCell>₹{Number(r.trip_balance || 0).toFixed(2)}</TableCell>
+                                        <TableCell>{String(r.owner_type || '').trim().toLowerCase() === 'own' ? '-' : (r.driver_name || '-')}</TableCell>
+                                        <TableCell>{String(r.owner_type || '').trim().toLowerCase() === 'own' ? '-' : `₹${Number(r.fuel_amount || 0).toFixed(2)}`}</TableCell>
+                                        <TableCell>{String(r.owner_type || '').trim().toLowerCase() === 'own' ? '-' : `₹${Number(r.driver_loading_advance || 0).toFixed(2)}`}</TableCell>
+                                        <TableCell>{String(r.owner_type || '').trim().toLowerCase() === 'own' ? '-' : `₹${Number(r.trip_balance || 0).toFixed(2)}`}</TableCell>
                                         <TableCell className="text-right">
                                             <div className="flex items-center justify-end gap-2">
                                                 <Button size="sm" variant="outline" onClick={() => navigate(`/transactions/loading-advance/${r.id}`)}>View</Button>

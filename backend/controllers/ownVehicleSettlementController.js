@@ -116,7 +116,7 @@ const getReadyVouchers = async (req, res, next) => {
             `SELECT
                 a.id AS acknowledgement_id,
                 la.id AS loading_advance_id,
-                la.driver_name,
+                COALESCE(a.driver_name, la.driver_name) AS driver_name,
                 la.vehicle_registration_number AS vehicle_number,
                 a.voucher_number,
                 la.voucher_datetime AS voucher_date,
@@ -133,7 +133,7 @@ const getReadyVouchers = async (req, res, next) => {
                 COALESCE(la.maintenance, 0)::DECIMAL(12,2) AS maintenance,
                 COALESCE(a.fuel_litre, la.fuel_litre, 0)::DECIMAL(12,2) AS fuel_litre,
                 COALESCE(a.fuel_amount, la.fuel_amount, (COALESCE(la.fuel_litre, 0) * COALESCE(la.fuel_rate, 0)), 0)::DECIMAL(12,2) AS fuel_amount,
-                COALESCE(la.driver_loading_advance, 0)::DECIMAL(12,2) AS driver_loading_advance,
+                COALESCE(a.driver_loading_advance, la.driver_loading_advance, 0)::DECIMAL(12,2) AS driver_loading_advance,
                 COALESCE(a.incentive_for_driver, 0)::DECIMAL(12,2) AS incentive_for_driver,
                 a.last_odometer::DECIMAL(12,3) AS last_odometer,
                 a.current_odometer::DECIMAL(12,3) AS current_odometer,
@@ -149,7 +149,10 @@ const getReadyVouchers = async (req, res, next) => {
                     SELECT 1
                      FROM drivers d
                      WHERE d.driver_status = TRUE
-                         AND (d.id = la.driver_id OR (la.driver_id IS NULL AND d.driver_name = la.driver_name))
+                         AND (
+                            d.id = COALESCE(a.driver_id, la.driver_id)
+                            OR (COALESCE(a.driver_id, la.driver_id) IS NULL AND d.driver_name = COALESCE(a.driver_name, la.driver_name))
+                         )
                         AND ($2::INT IS NULL OR d.id = $2)
                )
                AND ($3::TEXT IS NULL OR la.vehicle_registration_number = $3)
@@ -294,7 +297,7 @@ const createSettlement = async (req, res, next) => {
                 COALESCE(la.maintenance, 0)::DECIMAL(12,2) AS maintenance,
                 COALESCE(a.fuel_litre, la.fuel_litre, 0)::DECIMAL(12,2) AS fuel_litre,
                 COALESCE(a.fuel_amount, la.fuel_amount, (COALESCE(la.fuel_litre, 0) * COALESCE(la.fuel_rate, 0)), 0)::DECIMAL(12,2) AS fuel_amount,
-                COALESCE(la.driver_loading_advance, 0)::DECIMAL(12,2) AS driver_loading_advance,
+                COALESCE(a.driver_loading_advance, la.driver_loading_advance, 0)::DECIMAL(12,2) AS driver_loading_advance,
                 COALESCE(a.incentive_for_driver, 0)::DECIMAL(12,2) AS incentive_for_driver,
                 a.last_odometer::DECIMAL(12,3) AS last_odometer,
                 a.current_odometer::DECIMAL(12,3) AS current_odometer,
@@ -307,7 +310,10 @@ const createSettlement = async (req, res, next) => {
              WHERE a.id = ANY($1::INT[])
                AND a.voucher_status = $2
                AND LOWER(TRIM(COALESCE(la.owner_type, ''))) = 'own'
-               AND (la.driver_id = $3 OR (la.driver_id IS NULL AND la.driver_name = $4))
+               AND (
+                    COALESCE(a.driver_id, la.driver_id) = $3
+                    OR (COALESCE(a.driver_id, la.driver_id) IS NULL AND COALESCE(a.driver_name, la.driver_name) = $4)
+               )
                AND ovsv.id IS NULL
              ORDER BY a.id`,
              [ackIds, READY_STATUS, driver.id, driver.driver_name]

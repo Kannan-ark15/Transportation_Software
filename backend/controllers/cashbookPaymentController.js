@@ -130,9 +130,12 @@ const fetchDedicatedVehicleGroupInfo = async (client, anchorLoadingAdvanceId, ex
 
 const fetchOwnVehicleGroupInfo = async (client, anchorLoadingAdvanceId, excludePaymentId = null) => {
     const anchorRes = await client.query(
-        `SELECT id, driver_id, driver_name, vehicle_registration_number
-         FROM loading_advances
-         WHERE id = $1`,
+        `SELECT la.id, COALESCE(a.driver_id, la.driver_id) AS driver_id,
+                COALESCE(a.driver_name, la.driver_name) AS driver_name,
+                la.vehicle_registration_number
+         FROM loading_advances la
+         LEFT JOIN acknowledgements a ON a.loading_advance_id = la.id
+         WHERE la.id = $1`,
         [anchorLoadingAdvanceId]
     );
     const anchor = anchorRes.rows[0];
@@ -155,7 +158,7 @@ const fetchOwnVehicleGroupInfo = async (client, anchorLoadingAdvanceId, excludeP
             la.vehicle_registration_number AS vehicle_number,
             v.id AS vehicle_id,
             (
-                COALESCE(la.driver_loading_advance, 0)
+                COALESCE(a.driver_loading_advance, la.driver_loading_advance, 0)
                 - COALESCE(la.driver_bata, 0)
                 - COALESCE(la.unloading, 0)
                 - COALESCE(la.tarpaulin, 0)
@@ -168,7 +171,10 @@ const fetchOwnVehicleGroupInfo = async (client, anchorLoadingAdvanceId, excludeP
          WHERE a.voucher_status = $1
            AND LOWER(TRIM(COALESCE(la.owner_type, ''))) = 'own'
            AND la.vehicle_registration_number = $2
-           AND (la.driver_id = $3 OR (la.driver_id IS NULL AND la.driver_name = $4))
+           AND (
+                COALESCE(a.driver_id, la.driver_id) = $3
+                OR (COALESCE(a.driver_id, la.driver_id) IS NULL AND COALESCE(a.driver_name, la.driver_name) = $4)
+           )
            AND NOT EXISTS (
                SELECT 1
                FROM own_vehicle_settlement_vouchers ovsv
@@ -506,12 +512,13 @@ const PAYMENT_SELECT = `
     LEFT JOIN (
         SELECT
             cp.id AS payment_id,
-            MAX(la.driver_name) AS driver_name,
+            MAX(COALESCE(a.driver_name, la.driver_name)) AS driver_name,
             MAX(la.owner_name) AS owner_name,
             COALESCE(string_agg(DISTINCT la.vehicle_registration_number, ', ' ORDER BY la.vehicle_registration_number), '') AS vehicle_numbers
         FROM cashbook_payments cp
         JOIN loading_advances la
             ON la.id = ANY(COALESCE(cp.reference_loading_advance_ids, ARRAY[]::INTEGER[]))
+        LEFT JOIN acknowledgements a ON a.loading_advance_id = la.id
         WHERE cp.reference_module IN ('Driver Salary Payable', 'Dedicated Owner Payable')
           AND COALESCE(cp.reference_record_type, 'Settlement') = 'VehicleVoucherGroup'
         GROUP BY cp.id
@@ -561,7 +568,7 @@ const getCashbookMeta = async (req, res, next) => {
                         la.vehicle_registration_number AS vehicle_number,
                         v.id AS vehicle_id,
                         (
-                            COALESCE(la.driver_loading_advance, 0)
+                            COALESCE(a.driver_loading_advance, la.driver_loading_advance, 0)
                             - COALESCE(la.driver_bata, 0)
                             - COALESCE(la.unloading, 0)
                             - COALESCE(la.tarpaulin, 0)
@@ -572,10 +579,10 @@ const getCashbookMeta = async (req, res, next) => {
                     FROM acknowledgements a
                     JOIN loading_advances la ON la.id = a.loading_advance_id
                     JOIN drivers d ON (
-                        d.id = la.driver_id
+                        d.id = COALESCE(a.driver_id, la.driver_id)
                         OR (
-                            la.driver_id IS NULL
-                            AND d.driver_name = la.driver_name
+                            COALESCE(a.driver_id, la.driver_id) IS NULL
+                            AND d.driver_name = COALESCE(a.driver_name, la.driver_name)
                         )
                     )
                     JOIN vehicles v ON v.vehicle_no = la.vehicle_registration_number

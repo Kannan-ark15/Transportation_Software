@@ -269,16 +269,12 @@ const LoadingAdvanceDetail = () => {
                 </CardContent>
             </Card>
 
-            {/* Fuel & Pump Details */}
-            <Card className="border-none shadow-md">
+            {!isOwnVehicle && <Card className="border-none shadow-md">
                 <CardHeader className="pb-2 bg-blue-50 border-b border-blue-100 rounded-t-lg">
                     <CardTitle className="text-lg font-semibold text-blue-900">Fuel & Pump Details</CardTitle>
                 </CardHeader>
                 <CardContent className="pt-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {isOwnVehicle ? (
-                            <p className="text-sm text-slate-500 lg:col-span-2">Fuel and pump details are recorded in Acknowledgement for own vehicles.</p>
-                        ) : <>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Pump Name</Label>
                             <Input disabled value={voucher.pump_name || ''} className="h-8 bg-slate-50 text-sm" />
@@ -295,17 +291,16 @@ const LoadingAdvanceDetail = () => {
                             <Label className="text-slate-600">Fuel Amount</Label>
                             <Input disabled value={fuelAmount.toFixed(2)} className="h-8 bg-slate-50 text-sm font-semibold" />
                         </div>
-                        </>}
                         <div className="space-y-1">
                             <Label className="text-slate-600">TDS (Tax Deducted at Source)</Label>
                             <Input disabled value={tdsAmount.toFixed(2)} className="h-8 bg-slate-50 text-sm" />
                         </div>
                     </div>
                 </CardContent>
-            </Card>
+            </Card>}
 
             {/* Financial Summary */}
-            <Card className="border-none shadow-md bg-gradient-to-r from-green-50 to-slate-50">
+            {!isOwnVehicle && <Card className="border-none shadow-md bg-gradient-to-r from-green-50 to-slate-50">
                 <CardHeader className="border-b border-green-100 pb-2">
                     <CardTitle className="text-lg font-semibold text-green-900">Financial Summary</CardTitle>
                 </CardHeader>
@@ -329,7 +324,7 @@ const LoadingAdvanceDetail = () => {
                         </div>
                     </div>
                 </CardContent>
-            </Card>
+            </Card>}
         </div>
     );
 };

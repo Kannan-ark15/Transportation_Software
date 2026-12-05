@@ -225,6 +225,10 @@ CREATE TABLE IF NOT EXISTS acknowledgements (
     fuel_litre DECIMAL(10, 2),
     fuel_rate DECIMAL(10, 2),
     fuel_amount DECIMAL(12, 2),
+    driver_name VARCHAR(255),
+    driver_id INTEGER REFERENCES drivers(id) ON DELETE RESTRICT,
+    driver_loading_advance DECIMAL(12, 2),
+    tds DECIMAL(12, 2),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
