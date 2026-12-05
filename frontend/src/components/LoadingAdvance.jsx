@@ -40,8 +40,29 @@ const getFromPlaceAliasesForPrefix = (prefix) => {
     return Array.from(new Set(aliases.map(normalizePlaceKey).filter(Boolean)));
 };
 
+const isDateAfterToday = (value) => {
+    if (!value) return false;
+    const raw = String(value).slice(0, 10);
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+    const date = match
+        ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+        : new Date(value);
+    if (Number.isNaN(date.getTime())) return false;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    date.setHours(0, 0, 0, 0);
+    return date > today;
+};
+
+const isVehicleEligibleForLoadingAdvance = (vehicle) => (
+    isDateAfterToday(vehicle.pollution_expiry_date)
+    && isDateAfterToday(vehicle.permit_till_date)
+    && isDateAfterToday(vehicle.fc_till_date)
+);
+
 const LoadingAdvance = () => {
     const [vehicles, setVehicles] = useState([]), [products, setProducts] = useState([]), [places, setPlaces] = useState([]), [dealers, setDealers] = useState([]), [pumps, setPumps] = useState([]), [drivers, setDrivers] = useState([]), [form, setForm] = useState(emptyForm), [loading, setLoading] = useState(true), [submitting, setSubmitting] = useState(false), [error, setError] = useState(''), [success, setSuccess] = useState(''), [lastSaved, setLastSaved] = useState(null), [voucherDisplay, setVoucherDisplay] = useState('Loading...'), [now] = useState(() => new Date().toLocaleString()), [modalOpen, setModalOpen] = useState(false), [refreshKey, setRefreshKey] = useState(0);
+    const eligibleVehicles = useMemo(() => vehicles.filter(isVehicleEligibleForLoadingAdvance), [vehicles]);
     const loginPrefix = (() => { try { return JSON.parse(localStorage.getItem('auth_user') || '{}')?.login_prefix; } catch { return undefined; } })();
     const isContainer = String(form.vehicle_body_type || '').toLowerCase().includes('container');
     const sumIfas = form.invoices.reduce((s, i) => s + (Number(i.quantity) || 0) * (Number(i.kt_freight) || 0), 0);
@@ -227,7 +248,7 @@ const LoadingAdvance = () => {
                                     <div className={sectionGridClassName}>
                                         <div className={sectionPaneClassName}>
                                             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Manual Entry</p>
-                                            <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Vehicle Registration Number</Label><Select value={form.vehicle_registration_number} onValueChange={onVehicleChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select vehicle" /></SelectTrigger><SelectContent>{vehicles.map(v => <SelectItem key={v.id} value={v.vehicle_no}>{v.vehicle_no}</SelectItem>)}</SelectContent></Select></div>
+                                            <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Vehicle Registration Number</Label><Select value={form.vehicle_registration_number} onValueChange={onVehicleChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select vehicle" /></SelectTrigger><SelectContent>{eligibleVehicles.map(v => <SelectItem key={v.id} value={v.vehicle_no}>{v.vehicle_no}</SelectItem>)}</SelectContent></Select></div>
                                             <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Product Name</Label><Select value={form.product_name} onValueChange={onProductChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select product" /></SelectTrigger><SelectContent>{products.map(p => <SelectItem key={p.id} value={p.product_name}>{p.product_name}</SelectItem>)}</SelectContent></Select></div>
                                             <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Invoice Date</Label><Input className={inputClassName} type="date" value={form.invoice_date} onChange={e => setForm(f => ({ ...f, invoice_date: e.target.value }))} /></div>
                                         </div>
