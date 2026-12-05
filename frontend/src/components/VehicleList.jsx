@@ -57,6 +57,21 @@ import { normalizeStringFields, normalizeWhitespace } from '../utils/textNormali
 
 import DataToolbar from './common/DataToolbar';
 
+const toDateInputValue = (value) => {
+    if (!value) return '';
+
+    if (value instanceof Date) {
+        if (Number.isNaN(value.getTime())) return '';
+        const year = value.getFullYear();
+        const month = String(value.getMonth() + 1).padStart(2, '0');
+        const day = String(value.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    }
+
+    const match = /^(\d{4}-\d{2}-\d{2})/.exec(String(value).trim());
+    return match ? match[1] : '';
+};
+
 const VehicleList = () => {
     const [vehicles, setVehicles] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -328,6 +343,12 @@ const VehicleList = () => {
             const normalizedVehicle = {
                 ...vehicle,
                 ...normalizeStringFields(vehicle, ['owner_name', 'own_dedicated']),
+                pollution_expiry_date: toDateInputValue(vehicle.pollution_expiry_date),
+                permit_from_date: toDateInputValue(vehicle.permit_from_date),
+                permit_till_date: toDateInputValue(vehicle.permit_till_date),
+                insurance_expiry_date: toDateInputValue(vehicle.insurance_expiry_date),
+                fc_from_date: toDateInputValue(vehicle.fc_from_date),
+                fc_till_date: toDateInputValue(vehicle.fc_till_date),
                 vehicle_financial_status: vehicle.vehicle_financial_status || 'Free'
             };
             setFormData({
