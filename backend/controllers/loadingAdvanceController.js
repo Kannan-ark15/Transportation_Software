@@ -313,8 +313,10 @@ const createLoadingAdvance = async (req, res, next) => {
         const normalizedOwnerName = normalizeWhitespace(owner_name);
         const normalizedOwnerType = normalizeOwnerType(owner_type);
         const ownerTypeLower = String(normalizedOwnerType || '').toLowerCase();
+        const isOwn = ownerTypeLower === 'own';
         const isDedicated = ownerTypeLower === 'dedicated';
         const isCommissioned = isDedicated || ownerTypeLower === 'market';
+        const requiresFuelInLoadingAdvance = !isOwn && !isDedicated;
 
         const required = {
             vehicle_registration_number,
@@ -328,7 +330,7 @@ const createLoadingAdvance = async (req, res, next) => {
             driver_bata,
             unloading
         };
-        if (!isDedicated) {
+        if (requiresFuelInLoadingAdvance) {
             required.pump_name = pump_name;
             required.fuel_litre = fuel_litre;
             required.fuel_rate = fuel_rate;
@@ -386,14 +388,14 @@ const createLoadingAdvance = async (req, res, next) => {
 
 
         let parsedFuelRate = 0, parsedFuelLitre = 0, fuel_amount = 0;
-        if (pump_name) {
+        if (pump_name && !isOwn) {
             const pumpRes = await client.query('SELECT rate FROM pumps WHERE pump_name = $1', [pump_name]);
-            if (pumpRes.rows.length === 0 && !isDedicated) return res.status(400).json({ success: false, message: 'Invalid pump selection' });
+            if (pumpRes.rows.length === 0 && requiresFuelInLoadingAdvance) return res.status(400).json({ success: false, message: 'Invalid pump selection' });
             const pumpRate = pumpRes.rows.length > 0 ? Number(pumpRes.rows[0].rate) : 0;
             parsedFuelRate = Number(fuel_rate) || pumpRate || 0;
             parsedFuelLitre = Number(fuel_litre) || 0;
             fuel_amount = parsedFuelLitre * parsedFuelRate;
-        } else if (!isDedicated) {
+        } else if (requiresFuelInLoadingAdvance) {
             return res.status(400).json({ success: false, message: 'Invalid pump selection' });
         }
 
@@ -504,7 +506,7 @@ const createLoadingAdvance = async (req, res, next) => {
             parsedTarpaulin,
             parsedCityTax,
             parsedMaintenance,
-            pump_name,
+            isOwn ? '' : (pump_name || ''),
             parsedFuelLitre,
             parsedFuelRate,
             fuel_amount,

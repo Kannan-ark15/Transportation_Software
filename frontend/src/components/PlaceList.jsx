@@ -320,9 +320,15 @@ const PlaceList = () => {
                 return;
             }
 
-            const missingRequired = sanitizedRateCards.some(row => !row.vehicle_type || !row.vehicle_sub_type || !row.vehicle_body_type || row.rcl_freight === '' || row.rcl_freight === null || row.rcl_freight === undefined);
+            const missingRequired = sanitizedRateCards.some(row => (
+                !row.vehicle_type || !row.vehicle_sub_type || !row.vehicle_body_type
+                || row.rcl_freight === '' || row.rcl_freight === null || row.rcl_freight === undefined
+                || row.driver_bata === '' || row.driver_bata === null || row.driver_bata === undefined
+                || row.advance === '' || row.advance === null || row.advance === undefined
+                || row.unloading === '' || row.unloading === null || row.unloading === undefined
+            ));
             if (missingRequired) {
-                setError('Please complete required rate chart fields (Type and RCL Freight).');
+                setError('Please complete required rate chart fields (Type, RCL Freight, Driver Bata, Advance, and Unloading).');
                 setSubmitting(false);
                 return;
             }
@@ -722,9 +728,9 @@ const PlaceList = () => {
                                                 <th className="px-3 py-2 text-left font-semibold text-slate-700">Type *</th>
                                                 <th className="px-3 py-2 text-left font-semibold text-slate-700">RCL Freight *</th>
                                                 <th className="px-3 py-2 text-left font-semibold text-slate-700">KT Freight *</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Driver Bata</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Advance</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Unloading</th>
+                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Driver Bata *</th>
+                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Advance *</th>
+                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Unloading *</th>
                                                 <th className="px-3 py-2 text-left font-semibold text-slate-700">Tarpaulin</th>
                                                 <th className="px-3 py-2 text-left font-semibold text-slate-700">City Tax</th>
                                                 <th className="px-3 py-2 text-left font-semibold text-slate-700">Maintenance</th>
@@ -790,6 +796,7 @@ const PlaceList = () => {
                                                                 onChange={(e) => handleRateRowChange(index, 'driver_bata', e.target.value)}
                                                                 className="h-9 text-xs"
                                                                 placeholder="Enter bata"
+                                                                required
                                                             />
                                                         </td>
                                                         <td className="px-3 py-2">
@@ -800,6 +807,7 @@ const PlaceList = () => {
                                                                 onChange={(e) => handleRateRowChange(index, 'advance', e.target.value)}
                                                                 className="h-9 text-xs"
                                                                 placeholder="Enter advance"
+                                                                required
                                                             />
                                                         </td>
                                                         <td className="px-3 py-2">
@@ -810,6 +818,7 @@ const PlaceList = () => {
                                                                 onChange={(e) => handleRateRowChange(index, 'unloading', e.target.value)}
                                                                 className="h-9 text-xs"
                                                                 placeholder="Enter unloading"
+                                                                required
                                                             />
                                                         </td>
                                                         <td className="px-3 py-2">

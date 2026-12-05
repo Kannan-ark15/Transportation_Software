@@ -74,7 +74,7 @@ const LoadingAdvance = () => {
     const tarpaulinVal = isContainer ? 0 : (Number(form.tarpaulin) || 0);
     const cityTax = Number(form.city_tax) || 0;
     const maintenance = Number(form.maintenance) || 0;
-    const ownerType = String(form.owner_type || '').trim().toLowerCase(), isDedicated = ownerType === 'dedicated', isCommissioned = isDedicated || ownerType === 'market', commissionPct = isCommissioned ? 6 : 0;
+    const ownerType = String(form.owner_type || '').trim().toLowerCase(), isOwn = ownerType === 'own', isDedicated = ownerType === 'dedicated', isCommissioned = isDedicated || ownerType === 'market', commissionPct = isCommissioned ? 6 : 0;
     const commissionAmt = isCommissioned ? Number(((sumIfas * commissionPct) / 100).toFixed(2)) : 0;
     const predefinedExpenses = (commissionAmt + unloadingCharges + tarpaulinVal + cityTax + maintenance).toFixed(2);
     const fuelAmountVal = (Number(form.fuel_litre) || 0) * (Number(form.fuel_rate) || 0), fuelAmount = fuelAmountVal.toFixed(2);
@@ -189,7 +189,7 @@ const LoadingAdvance = () => {
             || isEmpty(normalizedForm.product_name)
             || isEmpty(normalizedForm.invoice_date)
             || isEmpty(normalizedForm.driver_bata);
-        const fuelRequired = !isDedicated
+        const fuelRequired = !isDedicated && !isOwn
             && (isEmpty(normalizedForm.pump_name) || isEmpty(normalizedForm.fuel_litre) || isEmpty(normalizedForm.fuel_rate));
         const advanceRequired = !isDedicated && isEmpty(normalizedForm.driver_loading_advance);
         if (baseRequired || fuelRequired || advanceRequired) return setError('Please fill all mandatory fields');
@@ -345,9 +345,9 @@ const LoadingAdvance = () => {
                                         <div className={sectionPaneClassName}>
                                             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Manual Entry</p>
                                             <div className="grid grid-cols-2 gap-2">
-                                                <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${isDedicated ? '' : 'required'}`}>Pump Name</Label><Select value={form.pump_name} onValueChange={onPumpChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select pump" /></SelectTrigger><SelectContent>{pumps.map(p => <SelectItem key={p.id} value={p.pump_name}>{p.pump_name}</SelectItem>)}</SelectContent></Select></div>
-                                                <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${isDedicated ? '' : 'required'}`}>Fuel Litre</Label><Input className={inputClassName} type="number" step="0.01" value={form.fuel_litre} onChange={e => setForm(f => ({ ...f, fuel_litre: e.target.value }))} /></div>
-                                                <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${isDedicated ? '' : 'required'}`}>Fuel Rate</Label><Input className={inputClassName} type="number" step="0.01" value={form.fuel_rate} onChange={e => setForm(f => ({ ...f, fuel_rate: e.target.value }))} /></div>
+                                                {!isOwn && <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${!isDedicated ? 'required' : ''}`}>Pump Name</Label><Select value={form.pump_name} onValueChange={onPumpChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select pump" /></SelectTrigger><SelectContent>{pumps.map(p => <SelectItem key={p.id} value={p.pump_name}>{p.pump_name}</SelectItem>)}</SelectContent></Select></div>}
+                                                {!isOwn && <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${!isDedicated ? 'required' : ''}`}>Fuel Litre</Label><Input className={inputClassName} type="number" step="0.01" value={form.fuel_litre} onChange={e => setForm(f => ({ ...f, fuel_litre: e.target.value }))} /></div>}
+                                                {!isOwn && <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${!isDedicated ? 'required' : ''}`}>Fuel Rate</Label><Input className={inputClassName} type="number" step="0.01" value={form.fuel_rate} onChange={e => setForm(f => ({ ...f, fuel_rate: e.target.value }))} /></div>}
                                                 {isDedicated ? (
                                                     <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Driver Name</Label><Input className={inputClassName} placeholder="Type driver name" value={form.driver_name} onChange={e => setForm(f => ({ ...f, driver_name: e.target.value }))} /></div>
                                                 ) : (
@@ -360,7 +360,7 @@ const LoadingAdvance = () => {
                                         <div className={sectionPaneClassName}>
                                             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Loaded Details</p>
                                             <div className="grid grid-cols-2 gap-2">
-                                                <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Fuel Amount</Label><Input className={inputClassName} disabled value={fuelAmount} /></div>
+                                                {!isOwn && <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Fuel Amount</Label><Input className={inputClassName} disabled value={fuelAmount} /></div>}
                                                 <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Trip Balance</Label><Input className={inputClassName} disabled value={tripBalance} /></div>
                                                 <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Owner Type</Label><Input className={inputClassName} disabled value={form.owner_type || ''} /></div>
                                             </div>

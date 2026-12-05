@@ -221,6 +221,10 @@ CREATE TABLE IF NOT EXISTS acknowledgements (
     previous_net_adjustment DECIMAL(12, 2),
     incentive_difference DECIMAL(12, 2),
     incentive_average_percentage DECIMAL(12, 4),
+    pump_name VARCHAR(255),
+    fuel_litre DECIMAL(10, 2),
+    fuel_rate DECIMAL(10, 2),
+    fuel_amount DECIMAL(12, 2),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { acknowledgementAPI, loadingAdvanceAPI } from '../services/api';
+import { acknowledgementAPI, loadingAdvanceAPI, pumpAPI } from '../services/api';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -26,20 +26,37 @@ const formatDecimal = (value, decimals = 2) => value === null || value === undef
 const emptyRunMetrics = { last_odometer: '', current_odometer: '' };
 
 const Acknowledgement = () => {
-    const [loading, setLoading] = useState(true), [advances, setAdvances] = useState([]);
+    const [loading, setLoading] = useState(true), [advances, setAdvances] = useState([]), [pumps, setPumps] = useState([]);
     const [voucherId, setVoucherId] = useState(''), [voucherInfo, setVoucherInfo] = useState(null), [invoices, setInvoices] = useState([]);
     const [runMetrics, setRunMetrics] = useState(emptyRunMetrics);
+    const [ownFuelDetails, setOwnFuelDetails] = useState({ pump_name: '', fuel_litre: '', fuel_rate: '' });
     const [modalOpen, setModalOpen] = useState(false), [modalMode, setModalMode] = useState('add'), [editingAckId, setEditingAckId] = useState(null);
-    const [detailLoading, setDetailLoading] = useState(false), [submitting, setSubmitting] = useState(false), [error, setError] = useState(''), [success, setSuccess] = useState(''), [refreshKey, setRefreshKey] = useState(0);
+    const [detailLoading, setDetailLoading] = useState(false), [submitting, setSubmitting] = useState(false), [error, setError] = useState(''), [loadError, setLoadError] = useState(''), [success, setSuccess] = useState(''), [refreshKey, setRefreshKey] = useState(0);
 
-    useEffect(() => { const load = async () => { try { setLoading(true); const res = await loadingAdvanceAPI.getAll(); if (res.success) setAdvances(res.data); } finally { setLoading(false); } }; load(); }, []);
+    useEffect(() => {
+        const load = async () => {
+            try {
+                setLoading(true);
+                const advancesRes = await loadingAdvanceAPI.getAll();
+                if (advancesRes.success) setAdvances(advancesRes.data);
+                const pumpsRes = await pumpAPI.getAll();
+                if (pumpsRes.success) setPumps(pumpsRes.data);
+            } catch (err) {
+                setLoadError(err.response?.data?.message || 'Failed to load acknowledgement data');
+            } finally {
+                setLoading(false);
+            }
+        };
+        load();
+    }, []);
     const totalIfa = useMemo(() => invoices.reduce((s, i) => s + (Number(i.ifa_amount) || 0), 0), [invoices]);
     const totalReturned = useMemo(() => invoices.reduce((s, i) => s + (Number(i.returned_amount) || 0), 0), [invoices]);
     const pendingAmount = (totalIfa - totalReturned);
     const voucherStatus = invoices.length && invoices.every(i => i.status === 'Acknowledged')
         ? 'Ready for Settlement'
         : 'Pending';
-    const fuelLitre = Number(voucherInfo?.fuel_litre || 0);
+    const isOwnVehicle = String(voucherInfo?.owner_type || '').trim().toLowerCase() === 'own';
+    const fuelLitre = Number((isOwnVehicle ? ownFuelDetails.fuel_litre : voucherInfo?.fuel_litre) || 0);
     const hasLastOdometer = !isBlank(runMetrics.last_odometer);
     const hasCurrentOdometer = !isBlank(runMetrics.current_odometer);
     const parsedLastOdometer = hasLastOdometer ? Number(runMetrics.last_odometer) : null;
@@ -49,8 +66,10 @@ const Acknowledgement = () => {
         : null;
     const mileage = runKms === null ? null : (fuelLitre > 0 ? runKms / fuelLitre : 0);
     const idealMileage = Number(voucherInfo?.ideal_mileage);
-    const fuelRate = Number(voucherInfo?.fuel_rate);
-    const fuelAmount = Number(voucherInfo?.fuel_amount);
+    const fuelRate = Number((isOwnVehicle ? ownFuelDetails.fuel_rate : voucherInfo?.fuel_rate) || 0);
+    const fuelAmount = isOwnVehicle
+        ? fuelLitre * fuelRate
+        : Number(voucherInfo?.fuel_amount);
     const driverBata = Number(voucherInfo?.driver_bata);
     const acknowledgementMetrics = useMemo(() => calculateAcknowledgementMetrics({
         runKms,
@@ -66,6 +85,7 @@ const Acknowledgement = () => {
         setVoucherInfo(null);
         setInvoices([]);
         setRunMetrics(emptyRunMetrics);
+        setOwnFuelDetails({ pump_name: '', fuel_litre: '', fuel_rate: '' });
         setModalMode('add');
         setEditingAckId(null);
         setError('');
@@ -83,6 +103,11 @@ const Acknowledgement = () => {
         setRunMetrics({
             last_odometer: detail.last_odometer ?? '',
             current_odometer: detail.current_odometer ?? ''
+        });
+        setOwnFuelDetails({
+            pump_name: detail.pump_name ?? '',
+            fuel_litre: detail.fuel_litre ?? '',
+            fuel_rate: detail.fuel_rate ?? ''
         });
         setInvoices((detail.invoices || []).map(inv => ({
             ...inv,
@@ -122,6 +147,11 @@ const Acknowledgement = () => {
         setRunMetrics(emptyRunMetrics);
         const v = advances.find(a => String(a.id) === String(id));
         setVoucherInfo(v || null);
+        setOwnFuelDetails({
+            pump_name: '',
+            fuel_litre: '',
+            fuel_rate: ''
+        });
         if (!id) return setInvoices([]);
         try {
             const res = await loadingAdvanceAPI.getInvoices(id);
@@ -141,6 +171,14 @@ const Acknowledgement = () => {
             setInvoices([]);
         }
     };
+    const onOwnPumpChange = (pumpName) => {
+        const pump = pumps.find(p => p.pump_name === pumpName);
+        setOwnFuelDetails(details => ({
+            ...details,
+            pump_name: pumpName,
+            fuel_rate: pump?.rate ?? ''
+        }));
+    };
     const validate = () => {
         if (!voucherInfo) return 'Please select a voucher';
         if (!invoices.length) return 'No invoices found';
@@ -157,6 +195,7 @@ const Acknowledgement = () => {
         if (parsedLastOdometer < 0 || parsedCurrentOdometer < 0) return 'Odometer values cannot be negative';
         if (parsedCurrentOdometer < parsedLastOdometer) return 'Current Odometer must be greater than or equal to Last Odometer';
         if (!Number.isFinite(idealMileage) || idealMileage <= 0) return 'Selected vehicle must have an Ideal Mileage greater than 0';
+        if (isOwnVehicle && isBlank(ownFuelDetails.pump_name)) return 'Pump Name is required for own vehicles';
         if (!Number.isFinite(fuelLitre) || fuelLitre <= 0 || !Number.isFinite(fuelRate) || fuelRate <= 0 || !Number.isFinite(fuelAmount)) {
             return 'Voucher fuel litre, fuel price, and fuel amount are required for incentive calculations';
         }
@@ -174,6 +213,11 @@ const Acknowledgement = () => {
                 loading_advance_id: voucherInfo.loading_advance_id || voucherInfo.id,
                 last_odometer: hasLastOdometer ? parsedLastOdometer : null,
                 current_odometer: hasCurrentOdometer ? parsedCurrentOdometer : null,
+                ...(isOwnVehicle ? {
+                    pump_name: ownFuelDetails.pump_name,
+                    fuel_litre: ownFuelDetails.fuel_litre,
+                    fuel_rate: ownFuelDetails.fuel_rate
+                } : {}),
                 items: invoices.map(i => ({
                     loading_advance_invoice_id: i.loading_advance_invoice_id || i.id,
                     status: i.status,
@@ -197,6 +241,7 @@ const Acknowledgement = () => {
     return (
         <div className="space-y-6">
             <div className="flex justify-end"><Button onClick={openAddModal} className="bg-blue-600 hover:bg-blue-700">Add Acknowledgement</Button></div>
+            {loadError && <div className="p-3 bg-red-50 text-red-600 rounded-md text-sm">{loadError}</div>}
             <Dialog open={modalOpen} onOpenChange={(open) => { setModalOpen(open); if (!open) resetForm(); }}>
                 <DialogContent className="max-w-5xl">
                     <DialogHeader><DialogTitle>{modalMode === 'edit' ? 'Edit Acknowledgement' : 'Acknowledgement'}</DialogTitle></DialogHeader>
@@ -214,6 +259,21 @@ const Acknowledgement = () => {
                                 <div className="space-y-1"><Label>Invoice Date</Label><Input disabled value={voucherInfo?.invoice_date || ''} /></div>
                             </CardContent>
                         </Card>
+                        {isOwnVehicle && <Card className="border border-slate-100 shadow-none">
+                            <CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Pump & Fuel Details</CardTitle></CardHeader>
+                            <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                                <div className="space-y-1">
+                                    <Label className="required">Pump Name</Label>
+                                    <Select value={ownFuelDetails.pump_name} onValueChange={onOwnPumpChange}>
+                                        <SelectTrigger><SelectValue placeholder="Select pump" /></SelectTrigger>
+                                        <SelectContent>{pumps.map(pump => <SelectItem key={pump.id} value={pump.pump_name}>{pump.pump_name}</SelectItem>)}</SelectContent>
+                                    </Select>
+                                </div>
+                                <div className="space-y-1"><Label className="required">Fuel Litre</Label><Input type="number" min="0" step="0.01" value={ownFuelDetails.fuel_litre} onChange={e => setOwnFuelDetails(details => ({ ...details, fuel_litre: e.target.value }))} /></div>
+                                <div className="space-y-1"><Label className="required">Fuel Rate</Label><Input type="number" min="0" step="0.01" value={ownFuelDetails.fuel_rate} onChange={e => setOwnFuelDetails(details => ({ ...details, fuel_rate: e.target.value }))} /></div>
+                                <div className="space-y-1"><Label>Fuel Amount</Label><Input disabled value={Number.isFinite(fuelAmount) ? fuelAmount.toFixed(2) : ''} /></div>
+                            </CardContent>
+                        </Card>}
                         <Card className="border border-slate-100 shadow-none"><CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Invoice List & Acknowledgement</CardTitle></CardHeader>
                             <CardContent className="space-y-3">
                                 <div className="rounded-md border border-slate-100 overflow-hidden">

@@ -74,6 +74,7 @@ const LoadingAdvanceDetail = () => {
     }
 
     const isContainer = String(voucher.vehicle_body_type || '').toLowerCase().includes('container');
+    const isOwnVehicle = String(voucher.owner_type || '').trim().toLowerCase() === 'own';
     const sumIfas = invoices.reduce((s, i) => s + (Number(i.ifa_amount) || 0), 0);
     const driverBata = Number(voucher.driver_bata) || 0;
     const unloading = Number(voucher.unloading) || 0;
@@ -275,6 +276,9 @@ const LoadingAdvanceDetail = () => {
                 </CardHeader>
                 <CardContent className="pt-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                        {isOwnVehicle ? (
+                            <p className="text-sm text-slate-500 lg:col-span-2">Fuel and pump details are recorded in Acknowledgement for own vehicles.</p>
+                        ) : <>
                         <div className="space-y-1">
                             <Label className="text-slate-600">Pump Name</Label>
                             <Input disabled value={voucher.pump_name || ''} className="h-8 bg-slate-50 text-sm" />
@@ -291,6 +295,7 @@ const LoadingAdvanceDetail = () => {
                             <Label className="text-slate-600">Fuel Amount</Label>
                             <Input disabled value={fuelAmount.toFixed(2)} className="h-8 bg-slate-50 text-sm font-semibold" />
                         </div>
+                        </>}
                         <div className="space-y-1">
                             <Label className="text-slate-600">TDS (Tax Deducted at Source)</Label>
                             <Input disabled value={tdsAmount.toFixed(2)} className="h-8 bg-slate-50 text-sm" />

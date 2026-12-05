@@ -1,11 +1,49 @@
 const PlaceModel = require('../models/placeModel');
 
+const validateRateCards = (rateCards) => {
+    const requiredFields = [
+        ['vehicle_type', 'Vehicle Type'],
+        ['vehicle_sub_type', 'Vehicle Sub Type'],
+        ['vehicle_body_type', 'Vehicle Body Type'],
+        ['rcl_freight', 'RCL Freight'],
+        ['driver_bata', 'Driver Bata'],
+        ['advance', 'Advance'],
+        ['unloading', 'Unloading']
+    ];
+
+    for (let index = 0; index < rateCards.length; index += 1) {
+        const rateCard = rateCards[index];
+        if (!rateCard || typeof rateCard !== 'object' || Array.isArray(rateCard)) {
+            return `Rate card ${index + 1} must be a valid object`;
+        }
+        const missing = requiredFields
+            .filter(([field]) => rateCard[field] === null || rateCard[field] === undefined || String(rateCard[field]).trim() === '')
+            .map(([, label]) => label);
+        if (missing.length) {
+            return `Rate card ${index + 1} is missing required fields: ${missing.join(', ')}`;
+        }
+
+        const invalidAmounts = requiredFields
+            .filter(([field]) => ['rcl_freight', 'driver_bata', 'advance', 'unloading'].includes(field))
+            .filter(([field]) => !Number.isFinite(Number(rateCard[field])))
+            .map(([, label]) => label);
+        if (invalidAmounts.length) {
+            return `Rate card ${index + 1} has invalid amounts: ${invalidAmounts.join(', ')}`;
+        }
+    }
+
+    return null;
+};
+
 class PlaceController {
     static async createPlace(req, res) {
         try {
             const placeData = { ...req.body };
             const rateCards = Array.isArray(placeData.rate_cards) ? placeData.rate_cards : [];
             delete placeData.rate_cards;
+
+            const rateCardError = validateRateCards(rateCards);
+            if (rateCardError) return res.status(400).json({ success: false, message: rateCardError });
 
             const exists = await PlaceModel.existsCombination(placeData.company_id, placeData.to_place, placeData.product_id);
             if (exists) {
@@ -47,6 +85,11 @@ class PlaceController {
             const placeData = { ...req.body };
             const rateCards = Array.isArray(placeData.rate_cards) ? placeData.rate_cards : null;
             delete placeData.rate_cards;
+
+            if (rateCards) {
+                const rateCardError = validateRateCards(rateCards);
+                if (rateCardError) return res.status(400).json({ success: false, message: rateCardError });
+            }
 
             const exists = await PlaceModel.existsCombination(placeData.company_id, placeData.to_place, placeData.product_id, id);
             if (exists) {
