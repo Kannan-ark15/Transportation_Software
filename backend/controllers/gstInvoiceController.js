@@ -172,18 +172,12 @@ const getInvoicePeriodTotals = async (client, fromDate, toDate, productNames = [
 
     values.push(companyId);
     const companyIdIdx = values.length;
-
-    const totalsRes = await client.query(
-        `SELECT
-            COALESCE(NULLIF(TRIM(la.product_name), ''), 'Unknown') AS product_name,
-            COALESCE(SUM(lai.quantity), 0)::DECIMAL(12, 3) AS quantity_mt,
-            COALESCE(SUM(
-                lai.quantity * COALESCE(
-                    NULLIF(rate_card.rcl_freight, 0),
-                    NULLIF(lai.rcl_freight, 0),
-                    lai.kt_freight
-                )
-            ), 0)::DECIMAL(12, 2) AS amount_freight
+    const effectiveFreightRateSql = `COALESCE(
+        NULLIF(rate_card.rcl_freight, 0),
+        NULLIF(lai.rcl_freight, 0),
+        lai.kt_freight
+    )`;
+    const invoicePeriodSourceSql = `
          FROM loading_advance_invoices lai
          JOIN loading_advances la ON la.id = lai.loading_advance_id
          JOIN products pr ON LOWER(TRIM(pr.product_name)) = LOWER(TRIM(la.product_name))
@@ -202,10 +196,42 @@ const getInvoicePeriodTotals = async (client, fromDate, toDate, productNames = [
          ) rate_card ON TRUE
          WHERE la.invoice_date BETWEEN $1 AND $2${productFilterClause}
            AND ($${companyIdIdx}::INT IS NULL OR p.company_id = $${companyIdIdx}::INT)
+    `;
+
+    const totalsRes = await client.query(
+        `SELECT
+            COALESCE(NULLIF(TRIM(la.product_name), ''), 'Unknown') AS product_name,
+            COALESCE(SUM(lai.quantity), 0)::DECIMAL(12, 3) AS quantity_mt,
+            COALESCE(SUM(
+                lai.quantity * ${effectiveFreightRateSql}
+            ), 0)::DECIMAL(12, 2) AS amount_freight
+         ${invoicePeriodSourceSql}
          GROUP BY COALESCE(NULLIF(TRIM(la.product_name), ''), 'Unknown')
          ORDER BY product_name ASC`,
         values
     );
+
+    const calculationRows = await client.query(
+        `SELECT
+            la.voucher_number,
+            lai.invoice_number,
+            la.vehicle_registration_number,
+            COALESCE(NULLIF(TRIM(la.product_name), ''), 'Unknown') AS product_name,
+            lai.quantity::DECIMAL(12, 3) AS quantity_mt,
+            ${effectiveFreightRateSql} AS effective_freight_rate,
+            lai.quantity * ${effectiveFreightRateSql} AS amount_freight
+         ${invoicePeriodSourceSql}
+         ORDER BY la.voucher_number, lai.invoice_number`,
+        values
+    );
+
+    calculationRows.rows.forEach((row) => {
+        console.info(
+            `[GST Freight] Voucher ${row.voucher_number} | Invoice ${row.invoice_number} | ` +
+            `Vehicle ${row.vehicle_registration_number} | Product ${row.product_name} | ` +
+            `${row.quantity_mt} MT x ${row.effective_freight_rate} = ${row.amount_freight}`
+        );
+    });
 
     const productBreakup = (totalsRes.rows || []).map((row) => {
         const quantityMt = round3(row.quantity_mt || 0);
