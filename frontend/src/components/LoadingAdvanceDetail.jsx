@@ -83,7 +83,6 @@ const LoadingAdvanceDetail = () => {
     const expenseSum = driverBata + unloading + tarpaulin + cityTax + maintenance;
     const commissionPct = Number(voucher.commission_pct) || 0;
     const commissionAmt = commissionPct > 0 ? Math.ceil((sumIfas * commissionPct) / 100) : 0;
-    const grossAmount = commissionPct > 0 ? (commissionAmt - expenseSum) : (sumIfas - expenseSum);
     const fuelAmount = Number(voucher.fuel_amount) || 0;
     const tdsAmount = Number(voucher.tds) || 0;
     const calculatedTripBalance = sumIfas - (commissionAmt + (Number(voucher.driver_loading_advance) || 0) + fuelAmount + tdsAmount);
@@ -200,10 +199,7 @@ const LoadingAdvanceDetail = () => {
                                         <TableHead>Invoice Number</TableHead>
                                         <TableHead>To Place</TableHead>
                                         <TableHead>Dealer Name</TableHead>
-                                        <TableHead className="text-right">KT Freight</TableHead>
-                                        <TableHead className="text-right">RCL Freight</TableHead>
                                         <TableHead className="text-right">Quantity</TableHead>
-                                        <TableHead className="text-right">Sales GST Base</TableHead>
                                         <TableHead className="text-right">IFA Amount</TableHead>
                                     </TableRow>
                                 </TableHeader>
@@ -214,10 +210,7 @@ const LoadingAdvanceDetail = () => {
                                             <TableCell className="font-medium">{inv.invoice_number}</TableCell>
                                             <TableCell>{inv.to_place}</TableCell>
                                             <TableCell>{inv.dealer_name}</TableCell>
-                                            <TableCell className="text-right">₹{Number(inv.kt_freight || 0).toFixed(2)}</TableCell>
-                                            <TableCell className="text-right">₹{Number(inv.rcl_freight || 0).toFixed(2)}</TableCell>
                                             <TableCell className="text-right">{Number(inv.quantity || 0).toFixed(3)}</TableCell>
-                                            <TableCell className="text-right font-semibold">₹{((Number(inv.rcl_freight) || 0) * (Number(inv.quantity) || 0)).toFixed(2)}</TableCell>
                                             <TableCell className="text-right font-semibold">₹{Number(inv.ifa_amount || 0).toFixed(2)}</TableCell>
                                         </TableRow>
                                     ))}
@@ -270,10 +263,6 @@ const LoadingAdvanceDetail = () => {
                         <div className="space-y-1">
                             <Label className="text-slate-600">Total Expenses</Label>
                             <Input disabled value={expenseSum.toFixed(2)} className="bg-slate-50" />
-                        </div>
-                        <div className="space-y-1">
-                            <Label className="text-slate-600">Gross Amount</Label>
-                            <Input disabled value={grossAmount.toFixed(2)} className="bg-slate-50 font-semibold text-lg" />
                         </div>
                     </div>
                 </CardContent>

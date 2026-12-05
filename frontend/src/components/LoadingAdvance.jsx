@@ -45,16 +45,12 @@ const LoadingAdvance = () => {
     const loginPrefix = (() => { try { return JSON.parse(localStorage.getItem('auth_user') || '{}')?.login_prefix; } catch { return undefined; } })();
     const isContainer = String(form.vehicle_body_type || '').toLowerCase().includes('container');
     const sumIfas = form.invoices.reduce((s, i) => s + (Number(i.quantity) || 0) * (Number(i.kt_freight) || 0), 0);
-    const driverBata = Number(form.driver_bata) || 0;
     const unloadingCharges = Number(form.unloading) || 0;
     const tarpaulinVal = isContainer ? 0 : (Number(form.tarpaulin) || 0);
     const cityTax = Number(form.city_tax) || 0;
     const maintenance = Number(form.maintenance) || 0;
-    const expenseSum = driverBata + unloadingCharges + tarpaulinVal + cityTax + maintenance;
     const ownerType = String(form.owner_type || '').trim().toLowerCase(), isDedicated = ownerType === 'dedicated', isCommissioned = isDedicated || ownerType === 'market', commissionPct = isCommissioned ? 6 : 0;
     const commissionAmt = isCommissioned ? Number(((sumIfas * commissionPct) / 100).toFixed(2)) : 0;
-    const grossAmountVal = isCommissioned ? (commissionAmt - expenseSum) : (sumIfas - expenseSum);
-
     const predefinedExpenses = (commissionAmt + unloadingCharges + tarpaulinVal + cityTax + maintenance).toFixed(2);
     const fuelAmountVal = (Number(form.fuel_litre) || 0) * (Number(form.fuel_rate) || 0), fuelAmount = fuelAmountVal.toFixed(2);
     const tdsAmount = Number(form.tds) || 0;
@@ -276,9 +272,6 @@ const LoadingAdvance = () => {
                                                 <div className={sectionPaneClassName}>
                                                     <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Loaded Details</p>
                                                     <div className="grid grid-cols-1 gap-2">
-                                                        <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>KT Freight</Label><Input className={inputClassName} disabled value={isEmpty(inv.kt_freight) ? '' : Number(inv.kt_freight || 0).toFixed(2)} /></div>
-                                                        <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>RCL Freight</Label><Input className={inputClassName} disabled value={isEmpty(inv.rcl_freight) ? '' : Number(inv.rcl_freight || 0).toFixed(2)} /></div>
-                                                        <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Sales GST Base (RCL × Qty)</Label><Input className={inputClassName} disabled value={((Number(inv.quantity) || 0) * (Number(inv.rcl_freight) || 0)).toFixed(2)} /></div>
                                                         <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>IFA (Invoice Freight Amount)</Label><Input className={inputClassName} disabled value={((Number(inv.quantity) || 0) * (Number(inv.kt_freight) || 0)).toFixed(2)} /></div>
                                                     </div>
                                                 </div>
@@ -345,7 +338,6 @@ const LoadingAdvance = () => {
                                                 <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Fuel Amount</Label><Input className={inputClassName} disabled value={fuelAmount} /></div>
                                                 <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Trip Balance</Label><Input className={inputClassName} disabled value={tripBalance} /></div>
                                                 <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Owner Type</Label><Input className={inputClassName} disabled value={form.owner_type || ''} /></div>
-                                                <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Gross Amount</Label><Input className={inputClassName} disabled value={grossAmountVal.toFixed(2)} /></div>
                                             </div>
                                         </div>
                                     </div>
