@@ -467,7 +467,7 @@ const createLoadingAdvance = async (req, res, next) => {
         ).toFixed(2));
         const sum_ifas = invoiceRows.reduce((s, r) => s + (Number(r.ifa_amount) || 0), 0);
         const commission_amount = isCommissioned
-            ? Number(((sum_ifas * commission_pct) / 100).toFixed(2))
+            ? Math.ceil((sum_ifas * commission_pct) / 100)
             : 0;
         const expenseSum = parsedDriverBata + parsedUnloading + parsedTarpaulin + parsedCityTax + parsedMaintenance;
         const predefined_expenses = commission_amount + parsedUnloading + parsedTarpaulin + parsedCityTax + parsedMaintenance;

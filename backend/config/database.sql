@@ -242,8 +242,9 @@ CREATE TABLE IF NOT EXISTS acknowledgement_invoices (
     to_place VARCHAR(255) NOT NULL,
     quantity DECIMAL(10, 3) NOT NULL,
     ifa_amount DECIMAL(12, 2) NOT NULL,
-    status VARCHAR(20) NOT NULL CHECK (status IN ('Acknowledged', 'Shortage', 'Pending')),
+    status VARCHAR(20) NOT NULL CHECK (status IN ('Acknowledged', 'Clotted', 'Pending')),
     returned_amount DECIMAL(12, 2) NOT NULL,
+    clotted_nos DECIMAL(12, 3) NOT NULL DEFAULT 0,
     acknowledgement_number VARCHAR(100) NOT NULL,
     acknowledgement_date DATE NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP

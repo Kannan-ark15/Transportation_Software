@@ -75,7 +75,7 @@ const LoadingAdvance = () => {
     const cityTax = Number(form.city_tax) || 0;
     const maintenance = Number(form.maintenance) || 0;
     const ownerType = String(form.owner_type || '').trim().toLowerCase(), isOwn = ownerType === 'own', isDedicated = ownerType === 'dedicated', isCommissioned = isDedicated || ownerType === 'market', commissionPct = isCommissioned ? 6 : 0;
-    const commissionAmt = isCommissioned ? Number(((sumIfas * commissionPct) / 100).toFixed(2)) : 0;
+    const commissionAmt = isCommissioned ? Math.ceil((sumIfas * commissionPct) / 100) : 0;
     const predefinedExpenses = (commissionAmt + unloadingCharges + tarpaulinVal + cityTax + maintenance).toFixed(2);
     const fuelAmountVal = (Number(form.fuel_litre) || 0) * (Number(form.fuel_rate) || 0), fuelAmount = fuelAmountVal.toFixed(2);
     const tdsAmount = Number(form.tds) || 0;
@@ -316,7 +316,7 @@ const LoadingAdvance = () => {
                                         <div className={sectionPaneClassName}>
                                             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Manual Entry</p>
                                             <div className="grid grid-cols-2 gap-2">
-                                                <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Driver Bata</Label><Input className={inputClassName} type="number" step="0.01" value={form.driver_bata} onChange={e => setForm(f => ({ ...f, driver_bata: e.target.value }))} /></div>
+                                                <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Driver Bata</Label><Input className={inputClassName} type="number" step="0.01" disabled value={form.driver_bata} /></div>
                                                 <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Unloading Charges (Rate × Qty)</Label><Input className={inputClassName} type="number" step="0.01" disabled value={unloadingCharges.toFixed(2)} /></div>
                                                 <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Tarpaulin</Label><Input className={inputClassName} type="number" step="0.01" disabled={isContainer} value={isContainer ? 0 : form.tarpaulin} onChange={e => setForm(f => ({ ...f, tarpaulin: e.target.value }))} /></div>
                                                 <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>City Tax</Label><Input className={inputClassName} type="number" step="0.01" value={form.city_tax} onChange={e => setForm(f => ({ ...f, city_tax: e.target.value }))} /></div>
@@ -353,7 +353,7 @@ const LoadingAdvance = () => {
                                                 ) : (
                                                     <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${isCommissioned ? '' : 'required'}`}>Driver Name</Label><Select value={form.driver_name} onValueChange={v => setForm(f => ({ ...f, driver_name: v }))} disabled={isCommissioned}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select driver" /></SelectTrigger><SelectContent>{drivers.map(d => <SelectItem key={d.id} value={d.driver_name}>{d.driver_name}</SelectItem>)}</SelectContent></Select></div>
                                                 )}
-                                                <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${isDedicated ? '' : 'required'}`}>Driver Loading Advance</Label><Input className={inputClassName} type="number" step="0.01" value={form.driver_loading_advance} onChange={e => setForm(f => ({ ...f, driver_loading_advance: e.target.value }))} /></div>
+                                                <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${isDedicated ? '' : 'required'}`}>Driver Loading Advance</Label><Input className={inputClassName} type="number" step="0.01" disabled value={form.driver_loading_advance} /></div>
                                                 <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>TDS</Label><Input className={inputClassName} type="number" step="0.01" value={form.tds} onChange={e => setForm(f => ({ ...f, tds: e.target.value }))} /></div>
                                             </div>
                                         </div>

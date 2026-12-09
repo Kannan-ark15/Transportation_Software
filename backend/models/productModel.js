@@ -2,13 +2,13 @@ const pool = require('../config/database');
 
 class ProductModel {
     static async create(productData) {
-        const { product_name, measuring_unit } = productData;
+        const { product_name, measuring_unit, clotted_price } = productData;
         const query = `
-            INSERT INTO products (product_name, measuring_unit)
-            VALUES ($1, $2)
+            INSERT INTO products (product_name, measuring_unit, clotted_price)
+            VALUES ($1, $2, $3)
             RETURNING *
         `;
-        const result = await pool.query(query, [product_name, measuring_unit]);
+        const result = await pool.query(query, [product_name, measuring_unit, Number(clotted_price) || 0]);
         return result.rows[0];
     }
 
@@ -25,14 +25,14 @@ class ProductModel {
     }
 
     static async update(id, productData) {
-        const { product_name, measuring_unit } = productData;
+        const { product_name, measuring_unit, clotted_price } = productData;
         const query = `
             UPDATE products 
-            SET product_name = $1, measuring_unit = $2
-            WHERE id = $3
+            SET product_name = $1, measuring_unit = $2, clotted_price = $3
+            WHERE id = $4
             RETURNING *
         `;
-        const result = await pool.query(query, [product_name, measuring_unit, id]);
+        const result = await pool.query(query, [product_name, measuring_unit, Number(clotted_price) || 0, id]);
         return result.rows[0];
     }
 

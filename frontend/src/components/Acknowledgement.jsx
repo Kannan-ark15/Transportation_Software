@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { acknowledgementAPI, driverAPI, loadingAdvanceAPI, pumpAPI } from '../services/api';
+import { acknowledgementAPI, driverAPI, loadingAdvanceAPI, pumpAPI, productAPI } from '../services/api';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -26,7 +26,7 @@ const formatDecimal = (value, decimals = 2) => value === null || value === undef
 const emptyRunMetrics = { last_odometer: '', current_odometer: '' };
 
 const Acknowledgement = () => {
-    const [loading, setLoading] = useState(true), [advances, setAdvances] = useState([]), [pumps, setPumps] = useState([]), [drivers, setDrivers] = useState([]);
+    const [loading, setLoading] = useState(true), [advances, setAdvances] = useState([]), [pumps, setPumps] = useState([]), [drivers, setDrivers] = useState([]), [products, setProducts] = useState([]);
     const [voucherId, setVoucherId] = useState(''), [voucherInfo, setVoucherInfo] = useState(null), [invoices, setInvoices] = useState([]);
     const [runMetrics, setRunMetrics] = useState(emptyRunMetrics);
     const [ownFuelDetails, setOwnFuelDetails] = useState({ pump_name: '', fuel_litre: '', fuel_rate: '' });
@@ -46,6 +46,8 @@ const Acknowledgement = () => {
                 if (pumpsRes.success) setPumps(pumpsRes.data);
                 const driversRes = await driverAPI.getAll();
                 if (driversRes.success) setDrivers(driversRes.data.filter(driver => driver.driver_status));
+                const productsRes = await productAPI.getAll();
+                if (productsRes.success) setProducts(productsRes.data);
             } catch (err) {
                 setLoadError(err.response?.data?.message || 'Failed to load acknowledgement data');
             } finally {
@@ -55,8 +57,6 @@ const Acknowledgement = () => {
         load();
     }, []);
     const totalIfa = useMemo(() => invoices.reduce((s, i) => s + (Number(i.ifa_amount) || 0), 0), [invoices]);
-    const totalReturned = useMemo(() => invoices.reduce((s, i) => s + (Number(i.returned_amount) || 0), 0), [invoices]);
-    const pendingAmount = (totalIfa - totalReturned);
     const voucherStatus = invoices.length && invoices.every(i => i.status === 'Acknowledged')
         ? 'Ready for Settlement'
         : 'Pending';
@@ -80,14 +80,30 @@ const Acknowledgement = () => {
     const ownCommissionAmount = Number(((totalIfa * (Number(voucherInfo?.commission_pct) || 0)) / 100).toFixed(2));
     const ownTripBalance = totalIfa - (ownCommissionAmount + ownDriverAdvance + fuelAmount + ownTdsAmount);
     const driverBata = Number(voucherInfo?.driver_bata);
+    const clottedPrice = useMemo(() => {
+        const productName = String(voucherInfo?.product_name || '').trim().toLowerCase();
+        const product = products.find(p => String(p.product_name || '').trim().toLowerCase() === productName);
+        return Number(product?.clotted_price || 0);
+    }, [products, voucherInfo?.product_name]);
+    const clottedAmount = useMemo(() => invoices.reduce((sum, inv) => {
+        return inv.status === 'Clotted'
+            ? sum + ((Number(inv.clotted_nos) || 0) * clottedPrice)
+            : sum;
+    }, 0), [invoices, clottedPrice]);
+    const pendingAmount = totalIfa - invoices.reduce((sum, inv) => {
+        if (inv.status === 'Acknowledged') return sum + (Number(inv.returned_amount) || 0);
+        if (inv.status === 'Clotted') return sum + ((Number(inv.clotted_nos) || 0) * clottedPrice);
+        return sum;
+    }, 0);
     const acknowledgementMetrics = useMemo(() => calculateAcknowledgementMetrics({
         runKms,
         mileage,
         idealMileage,
         fuelPriceOnVoucherDate: fuelRate,
         fuelAmount,
-        driverBata
-    }), [runKms, mileage, idealMileage, fuelRate, fuelAmount, driverBata]);
+        driverBata,
+        clottedAmount
+    }), [runKms, mileage, idealMileage, fuelRate, fuelAmount, driverBata, clottedAmount]);
 
     const resetForm = () => {
         setVoucherId('');
@@ -128,7 +144,8 @@ const Acknowledgement = () => {
             ...inv,
             acknowledgement_date: toDateInput(inv.acknowledgement_date),
             acknowledgement_number: inv.acknowledgement_number || buildAcknowledgementNumber(inv.invoice_number),
-            returned_amount: inv.returned_amount ?? 0
+            returned_amount: inv.returned_amount ?? 0,
+            clotted_nos: inv.clotted_nos ?? 0
         })));
     };
 
@@ -151,8 +168,12 @@ const Acknowledgement = () => {
     const updateInvoice = (idx, patch) => setInvoices(list => list.map((inv, i) => i === idx ? { ...inv, ...patch } : inv));
     const setStatus = (idx, status) => {
         const ifa = Number(invoices[idx]?.ifa_amount || 0);
-        const returned_amount = status === 'Acknowledged' ? ifa : status === 'Pending' ? 0 : 0;
-        updateInvoice(idx, { status, returned_amount });
+        const returned_amount = status === 'Acknowledged' ? ifa : 0;
+        updateInvoice(idx, {
+            status,
+            returned_amount,
+            ...(status === 'Clotted' ? { clotted_nos: invoices[idx]?.clotted_nos ?? '' } : { clotted_nos: 0 })
+        });
     };
     const onSelectVoucher = async (id) => {
         if (modalMode !== 'add') return;
@@ -208,7 +229,12 @@ const Acknowledgement = () => {
             const ifa = Number(inv.ifa_amount || 0);
             const ret = Number(inv.returned_amount || 0);
             if (inv.status === 'Acknowledged' && Math.abs(ret - ifa) > 0.01) return `Returned amount must equal IFA for ${inv.invoice_number}`;
-            if (inv.status === 'Shortage' && !(ret > 0 && ret < ifa)) return `Returned amount must be less than IFA for ${inv.invoice_number}`;
+            if (inv.status === 'Clotted') {
+                const nos = Number(inv.clotted_nos || 0);
+                const clotted = nos * clottedPrice;
+                if (!Number.isFinite(nos) || nos <= 0) return `Clotted nos must be greater than 0 for ${inv.invoice_number}`;
+                if (clotted >= ifa) return `Clotted amount must be less than IFA for ${inv.invoice_number}`;
+            }
             if (inv.status === 'Pending' && ret !== 0) return `Returned amount must be 0 for ${inv.invoice_number}`;
         }
         if (pendingAmount < 0) return 'Total returned exceeds total IFA';
@@ -251,7 +277,8 @@ const Acknowledgement = () => {
                 items: invoices.map(i => ({
                     loading_advance_invoice_id: i.loading_advance_invoice_id || i.id,
                     status: i.status,
-                    returned_amount: i.returned_amount
+                    returned_amount: i.status === 'Clotted' ? (Number(i.clotted_nos) || 0) * clottedPrice : i.returned_amount,
+                    clotted_nos: i.clotted_nos
                 }))
             };
             const res = modalMode === 'edit'
@@ -332,7 +359,7 @@ const Acknowledgement = () => {
                                                 <TableHead>Quantity</TableHead>
                                                 <TableHead>IFA (Invoice Freight Amount)</TableHead>
                                                 <TableHead>Acknowledgement Status</TableHead>
-                                                <TableHead>Returned Amount</TableHead>
+                                                <TableHead>Clotted Nos / Returned Amount</TableHead>
                                                 <TableHead>Acknowledgement Number</TableHead>
                                                 <TableHead>Acknowledgement Date</TableHead>
                                             </TableRow>
@@ -353,7 +380,7 @@ const Acknowledgement = () => {
                                                     <TableCell>{Number(inv.ifa_amount || 0).toFixed(2)}</TableCell>
                                                     <TableCell>
                                                         <div className="flex items-center gap-3 text-xs">
-                                                            {['Acknowledged', 'Shortage', 'Pending'].map(s => (
+                                                            {['Acknowledged', 'Clotted', 'Pending'].map(s => (
                                                                 <label key={s} className="flex items-center gap-1">
                                                                     <input type="radio" name={`status-${i}`} checked={inv.status === s} onChange={() => setStatus(i, s)} />
                                                                     {s}
@@ -362,12 +389,26 @@ const Acknowledgement = () => {
                                                         </div>
                                                     </TableCell>
                                                     <TableCell>
-                                                        <Input
-                                                            type="number"
-                                                            step="0.01"
-                                                            value={inv.returned_amount}
-                                                            onChange={e => updateInvoice(i, { returned_amount: e.target.value })}
-                                                        />
+                                                        {inv.status === 'Clotted' ? (
+                                                            <div className="space-y-1">
+                                                                <Input
+                                                                    type="number"
+                                                                    min="0"
+                                                                    step="0.001"
+                                                                    value={inv.clotted_nos ?? ''}
+                                                                    onChange={e => updateInvoice(i, { clotted_nos: e.target.value })}
+                                                                    placeholder="Clotted nos"
+                                                                />
+                                                                <div className="text-[10px] text-slate-500">Amount: {(((Number(inv.clotted_nos) || 0) * clottedPrice)).toFixed(2)}</div>
+                                                            </div>
+                                                        ) : (
+                                                            <Input
+                                                                type="number"
+                                                                step="0.01"
+                                                                value={inv.returned_amount}
+                                                                onChange={e => updateInvoice(i, { returned_amount: e.target.value })}
+                                                            />
+                                                        )}
                                                     </TableCell>
                                                     <TableCell>
                                                         <Input disabled value={inv.acknowledgement_number || buildAcknowledgementNumber(inv.invoice_number)} />
@@ -392,9 +433,17 @@ const Acknowledgement = () => {
                                 <div className="space-y-1"><Label>Mileage Difference</Label><Input disabled className={acknowledgementMetrics?.mileageDifference > 0 ? 'font-semibold text-emerald-600' : acknowledgementMetrics?.mileageDifference < 0 ? 'font-semibold text-red-600' : ''} value={acknowledgementMetrics ? formatDecimal(acknowledgementMetrics.mileageDifference, 3) : ''} /></div>
                             </CardContent>
                         </Card>
+                        <Card className="border border-slate-100 shadow-none"><CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Fuel Metrics</CardTitle></CardHeader>
+                            <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div className="space-y-1"><Label>Fuel Litres</Label><Input disabled value={Number.isFinite(fuelLitre) ? fuelLitre.toFixed(3) : ''} /></div>
+                                <div className="space-y-1"><Label>Fuel Rate</Label><Input disabled value={Number.isFinite(fuelRate) ? fuelRate.toFixed(2) : ''} /></div>
+                                <div className="space-y-1"><Label>Fuel Amount</Label><Input disabled value={Number.isFinite(fuelAmount) ? fuelAmount.toFixed(2) : ''} /></div>
+                            </CardContent>
+                        </Card>
                         <Card className="border border-slate-100 shadow-none"><CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Incentive / Pay Cut</CardTitle></CardHeader>
                             <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-1"><Label>Incentive or Pay Cut</Label><Input disabled className={acknowledgementMetrics?.adjustmentType === 'Incentive' ? 'font-semibold text-emerald-600' : acknowledgementMetrics?.adjustmentType === 'Pay Cut' ? 'font-semibold text-red-600' : ''} value={acknowledgementMetrics?.adjustmentType || ''} /></div>
+                                <div className="space-y-1"><Label>Clotted Amount</Label><Input disabled value={clottedAmount.toFixed(2)} /></div>
                                 {acknowledgementMetrics?.adjustmentType === 'Incentive' && <>
                                     <div className="space-y-1"><Label>Incentive for Driver</Label><Input disabled className="font-semibold text-emerald-600" value={formatDecimal(acknowledgementMetrics.incentiveForDriver)} /></div>
                                     <div className="space-y-1"><Label>Salary after Incentive</Label><Input disabled value={formatDecimal(acknowledgementMetrics.salaryAfterIncentive)} /></div>

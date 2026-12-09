@@ -124,8 +124,7 @@ const Sidebar = () => {
                 { label: 'Place Master', path: '/masters/places' },
                 { label: 'Dealer Master', path: '/masters/dealers' },
                 { label: 'Bank Master', path: '/masters/banks' },
-                { label: 'User', path: '/masters/users' },
-                { label: 'Rate Card Master', path: '/masters/rate-cards' }
+                { label: 'User', path: '/masters/users' }
             ]
         },
         {

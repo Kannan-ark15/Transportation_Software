@@ -6,7 +6,8 @@ const vehicleFields = [
     'own_dedicated', 'owner_name', 'vehicle_financial_status', 'recommended_km', 'ideal_mileage', 'engine_no', 'chasis_no',
     'pollution_no', 'pollution_expiry_date', 'permit_no', 'permit_from_date',
     'permit_till_date', 'insurance_no', 'insurance_expiry_date', 'insurance_base_value', 'gst_percent', 'gst_value',
-    'insurance_amount', 'fc_no', 'fc_from_date', 'fc_till_date', 'status'
+    'insurance_amount', 'fc_no', 'fc_from_date', 'fc_till_date',
+    'tax_document_no', 'tax_till_date', 'tax_amount', 'tax_payment_mode', 'status'
 ];
 
 const nullIfBlank = (value) => {
@@ -65,6 +66,10 @@ const normalizeVehiclePayload = (body = {}) => {
     normalized.own_dedicated = normalizeOwnDedicated(normalized.own_dedicated);
     normalized.vehicle_financial_status = normalizeVehicleFinancialStatus(normalized.vehicle_financial_status);
     normalized.status = normalizeVehicleStatus(normalized.status);
+    if (normalized.tax_payment_mode) {
+        const taxPaymentMode = String(normalized.tax_payment_mode).trim().toLowerCase();
+        normalized.tax_payment_mode = taxPaymentMode === 'bank' ? 'Bank' : 'Cash';
+    }
 
     normalized.recommended_km = normalizeNumber(normalized.recommended_km);
     normalized.ideal_mileage = normalizeNumber(normalized.ideal_mileage);
@@ -72,6 +77,7 @@ const normalizeVehiclePayload = (body = {}) => {
     normalized.gst_percent = normalizeNumber(normalized.gst_percent);
     normalized.gst_value = normalizeNumber(normalized.gst_value);
     normalized.insurance_amount = normalizeNumber(normalized.insurance_amount);
+    normalized.tax_amount = normalizeNumber(normalized.tax_amount);
 
     if (normalized.insurance_base_value !== null && normalized.insurance_amount === null) {
         const gstPercent = normalized.gst_percent || 0;
@@ -93,13 +99,16 @@ const validateVehiclePayload = (vehicleData) => {
         'brand_name',
         'own_dedicated',
         'owner_name',
-        'recommended_km'
+        'recommended_km',
+        'engine_no',
+        'chasis_no',
+        'pollution_expiry_date',
+        'permit_till_date',
+        'fc_till_date'
     ];
-    const insuranceRequiredFields = [
-        'insurance_no',
-        'insurance_expiry_date',
-        'insurance_base_value'
-    ];
+    const requiredFields = isInsuranceRequired(vehicleData)
+        ? [...nonMarketRequiredFields, 'insurance_expiry_date']
+        : nonMarketRequiredFields;
 
     if (!vehicleData.vehicle_no) {
         errors.push('Vehicle number is required');
@@ -112,10 +121,6 @@ const validateVehiclePayload = (vehicleData) => {
     }
 
     if (!isMarketVehicle) {
-        const requiredFields = isInsuranceRequired(vehicleData)
-            ? [...nonMarketRequiredFields, ...insuranceRequiredFields]
-            : nonMarketRequiredFields;
-
         requiredFields.forEach((field) => {
             const value = vehicleData[field];
             const isEmpty = value === null || value === undefined || (typeof value === 'string' && value.trim() === '');

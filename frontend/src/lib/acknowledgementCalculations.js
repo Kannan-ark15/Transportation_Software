@@ -1,4 +1,5 @@
 const round = (value, decimals = 2) => Number(Number(value).toFixed(decimals));
+const roundDown = (value) => Math.floor(Number(value));
 
 export const calculateAcknowledgementMetrics = ({
     runKms,
@@ -6,12 +7,13 @@ export const calculateAcknowledgementMetrics = ({
     idealMileage,
     fuelPriceOnVoucherDate,
     fuelAmount,
-    driverBata
+    driverBata,
+    clottedAmount = 0
 } = {}) => {
-    const values = [runKms, mileage, idealMileage, fuelPriceOnVoucherDate, fuelAmount, driverBata].map(Number);
+    const values = [runKms, mileage, idealMileage, fuelPriceOnVoucherDate, fuelAmount, driverBata, clottedAmount].map(Number);
     if (values.some(value => !Number.isFinite(value))) return null;
 
-    const [safeRunKms, safeMileage, safeIdealMileage, safeFuelPrice, safeFuelAmount, safeDriverBata] = values;
+    const [safeRunKms, safeMileage, safeIdealMileage, safeFuelPrice, safeFuelAmount, safeDriverBata, safeClottedAmount] = values;
     if (safeRunKms < 0 || safeMileage < 0 || safeIdealMileage <= 0 || safeFuelPrice < 0 || safeFuelAmount < 0 || safeDriverBata < 0) {
         return null;
     }
@@ -20,7 +22,7 @@ export const calculateAcknowledgementMetrics = ({
     const fuelCostDifference = (safeFuelPrice * (safeRunKms / safeIdealMileage)) - safeFuelAmount;
 
     if (mileageDifference > 0) {
-        const incentiveForDriver = round(fuelCostDifference * 0.75);
+        const incentiveForDriver = roundDown(Math.max(0, (fuelCostDifference * 0.75) - safeClottedAmount));
         return {
             idealMileage: round(safeIdealMileage, 3),
             mileageDifference,
@@ -34,7 +36,7 @@ export const calculateAcknowledgementMetrics = ({
     }
 
     if (mileageDifference < 0) {
-        const paycut = round(fuelCostDifference);
+        const paycut = roundDown(fuelCostDifference - safeClottedAmount);
         return {
             idealMileage: round(safeIdealMileage, 3),
             mileageDifference,

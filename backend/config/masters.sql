@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS products (
     id SERIAL PRIMARY KEY,
     product_name VARCHAR(255) UNIQUE NOT NULL,
     measuring_unit VARCHAR(50) NOT NULL CHECK (measuring_unit IN ('Tons', 'Nos')),
+    clotted_price DECIMAL(12, 2) NOT NULL DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );

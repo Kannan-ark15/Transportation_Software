@@ -118,6 +118,11 @@ const VehicleList = () => {
         fc_from_date: '',
         fc_till_date: '',
         fc_document: null,
+        tax_document_no: '',
+        tax_till_date: '',
+        tax_amount: '',
+        tax_payment_mode: 'Cash',
+        tax_document: null,
         status: 'Active'
     });
 
@@ -285,6 +290,7 @@ const VehicleList = () => {
                     fc_from_date: parseDate(row['FC From']) || parseDate(row['fc_from_date']),
                     fc_till_date: parseDate(row['FC Till']) || parseDate(row['fc_till_date']),
                     insurance_expiry_date: parseDate(row['Insurance Expiry']) || parseDate(row['insurance_expiry_date']),
+                    tax_till_date: parseDate(row['Tax Till']) || parseDate(row['tax_till_date']),
 
                     // Document numbers (Compliance is optional)
                     pollution_no: row['Pollution No'] || row['pollution_no'] || '',
@@ -294,6 +300,9 @@ const VehicleList = () => {
                     insurance_base_value: row['Insurance Base Value'] || row['insurance_base_value'] || 0,
                     insurance_amount: row['Insurance Amount'] || row['insurance_amount'] || 0,
                     gst_percent: row['GST %'] || row['gst_percent'] || 0,
+                    tax_document_no: row['Tax Document No'] || row['tax_document_no'] || '',
+                    tax_amount: row['Tax Amount'] || row['tax_amount'] || '',
+                    tax_payment_mode: normalizeWhitespace(row['Tax Payment Mode'] || row['tax_payment_mode'] || 'Cash'),
                     status: 'Active'
                 };
 
@@ -382,6 +391,11 @@ const VehicleList = () => {
                 fc_from_date: '',
                 fc_till_date: '',
                 fc_document: null,
+                tax_document_no: '',
+                tax_till_date: '',
+                tax_amount: '',
+                tax_payment_mode: 'Cash',
+                tax_document: null,
                 status: 'Active',
                 ...normalizedVehicle
             });
@@ -417,6 +431,11 @@ const VehicleList = () => {
                 fc_from_date: '',
                 fc_till_date: '',
                 fc_document: null,
+                tax_document_no: '',
+                tax_till_date: '',
+                tax_amount: '',
+                tax_payment_mode: 'Cash',
+                tax_document: null,
                 status: 'Active'
             });
         }
@@ -435,7 +454,8 @@ const VehicleList = () => {
             : [
                 'vehicle_no', 'vehicle_type', 'vehicle_sub_type', 'vehicle_body_type',
                 'brand_name', 'own_dedicated', 'owner_name', 'recommended_km', 'ideal_mileage',
-                ...(candidateInsuranceRequired ? ['insurance_no', 'insurance_expiry_date', 'insurance_base_value'] : [])
+                'engine_no', 'chasis_no', 'pollution_expiry_date', 'permit_till_date', 'fc_till_date',
+                ...(candidateInsuranceRequired ? ['insurance_expiry_date'] : [])
             ];
 
         mandatoryFields.forEach(field => {
@@ -779,16 +799,18 @@ const VehicleList = () => {
                         {/* Section: Technical Details */}
                         <div className="space-y-4">
                             <h4 className="text-sm font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
-                                <Settings className="w-4 h-4" /> Technical Details (Optional)
+                                <Settings className="w-4 h-4" /> Technical Details
                             </h4>
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-4">
                                 <div className="space-y-2">
-                                    <Label htmlFor="engine_no">Engine Number</Label>
-                                    <Input id="engine_no" value={formData.engine_no} onChange={e => setFormData({ ...formData, engine_no: e.target.value })} />
+                                    <Label htmlFor="engine_no" className={cn(!isMarketVehicleEntry && "required")}>Engine Number</Label>
+                                    <Input id="engine_no" value={formData.engine_no} onChange={e => setFormData({ ...formData, engine_no: e.target.value })} className={cn(formErrors.engine_no && "border-red-500")} />
+                                    {formErrors.engine_no && <p className="text-[10px] text-red-500">{formErrors.engine_no}</p>}
                                 </div>
                                 <div className="space-y-2">
-                                    <Label htmlFor="chasis_no">Chasis Number</Label>
-                                    <Input id="chasis_no" value={formData.chasis_no} onChange={e => setFormData({ ...formData, chasis_no: e.target.value })} />
+                                    <Label htmlFor="chasis_no" className={cn(!isMarketVehicleEntry && "required")}>Chasis Number</Label>
+                                    <Input id="chasis_no" value={formData.chasis_no} onChange={e => setFormData({ ...formData, chasis_no: e.target.value })} className={cn(formErrors.chasis_no && "border-red-500")} />
+                                    {formErrors.chasis_no && <p className="text-[10px] text-red-500">{formErrors.chasis_no}</p>}
                                 </div>
                             </div>
                         </div>
@@ -798,7 +820,7 @@ const VehicleList = () => {
                         {/* Section: Statutory Documents */}
                         <div className="space-y-4">
                             <h4 className="text-sm font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
-                                <FileText className="w-4 h-4" /> Compliance Documents (Optional)
+                                <FileText className="w-4 h-4" /> Compliance Documents
                             </h4>
 
                             {/* Pollution */}
@@ -810,8 +832,9 @@ const VehicleList = () => {
                                         <Input className="h-8 text-sm" value={formData.pollution_no} onChange={e => setFormData({ ...formData, pollution_no: e.target.value })} />
                                     </div>
                                     <div className="space-y-1">
-                                        <Label className="text-[10px]">Expiry Date</Label>
-                                        <Input type="date" className="h-8 text-sm" value={formData.pollution_expiry_date} onChange={e => setFormData({ ...formData, pollution_expiry_date: e.target.value })} />
+                                        <Label className={cn("text-[10px]", !isMarketVehicleEntry && "required")}>Expiry Date</Label>
+                                        <Input type="date" className={cn("h-8 text-sm", formErrors.pollution_expiry_date && "border-red-500")} value={formData.pollution_expiry_date} onChange={e => setFormData({ ...formData, pollution_expiry_date: e.target.value })} />
+                                        {formErrors.pollution_expiry_date && <p className="text-[10px] text-red-500">{formErrors.pollution_expiry_date}</p>}
                                     </div>
                                     <div className="space-y-1">
                                         <Label className="text-[10px]">Action</Label>
@@ -835,8 +858,9 @@ const VehicleList = () => {
                                         <Input type="date" className="h-8 text-sm" value={formData.permit_from_date} onChange={e => setFormData({ ...formData, permit_from_date: e.target.value })} />
                                     </div>
                                     <div className="space-y-1">
-                                        <Label className="text-[10px]">Validity Till</Label>
-                                        <Input type="date" className="h-8 text-sm" value={formData.permit_till_date} onChange={e => setFormData({ ...formData, permit_till_date: e.target.value })} />
+                                        <Label className={cn("text-[10px]", !isMarketVehicleEntry && "required")}>Validity Till</Label>
+                                        <Input type="date" className={cn("h-8 text-sm", formErrors.permit_till_date && "border-red-500")} value={formData.permit_till_date} onChange={e => setFormData({ ...formData, permit_till_date: e.target.value })} />
+                                        {formErrors.permit_till_date && <p className="text-[10px] text-red-500">{formErrors.permit_till_date}</p>}
                                     </div>
                                     <div className="space-y-1">
                                         <Label className="text-[10px]">Action</Label>
@@ -860,8 +884,9 @@ const VehicleList = () => {
                                         <Input type="date" className="h-8 text-sm" value={formData.fc_from_date} onChange={e => setFormData({ ...formData, fc_from_date: e.target.value })} />
                                     </div>
                                     <div className="space-y-1">
-                                        <Label className="text-[10px]">Validity Till</Label>
-                                        <Input type="date" className="h-8 text-sm" value={formData.fc_till_date} onChange={e => setFormData({ ...formData, fc_till_date: e.target.value })} />
+                                        <Label className={cn("text-[10px]", !isMarketVehicleEntry && "required")}>Validity Till</Label>
+                                        <Input type="date" className={cn("h-8 text-sm", formErrors.fc_till_date && "border-red-500")} value={formData.fc_till_date} onChange={e => setFormData({ ...formData, fc_till_date: e.target.value })} />
+                                        {formErrors.fc_till_date && <p className="text-[10px] text-red-500">{formErrors.fc_till_date}</p>}
                                     </div>
                                     <div className="space-y-1">
                                         <Label className="text-[10px]">Action</Label>
@@ -869,6 +894,40 @@ const VehicleList = () => {
                                             <Upload className="w-3 h-3" /> Upload
                                         </Button>
                                     </div>
+                                </div>
+                            </div>
+
+                            {/* Tax */}
+                            <div className="bg-slate-50 p-4 rounded-lg border border-slate-100 space-y-3">
+                                <p className="text-xs font-bold text-slate-600">Tax Details (Optional)</p>
+                                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                                    <div className="space-y-1">
+                                        <Label className="text-[10px]">Document Number</Label>
+                                        <Input className="h-8 text-sm" value={formData.tax_document_no} onChange={e => setFormData({ ...formData, tax_document_no: e.target.value })} />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label className="text-[10px]">Validity Till</Label>
+                                        <Input type="date" className="h-8 text-sm" value={formData.tax_till_date} onChange={e => setFormData({ ...formData, tax_till_date: e.target.value })} />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label className="text-[10px]">Tax Amount</Label>
+                                        <Input type="number" className="h-8 text-sm" value={formData.tax_amount} onChange={e => setFormData({ ...formData, tax_amount: e.target.value })} />
+                                    </div>
+                                    <div className="space-y-1">
+                                        <Label className="text-[10px]">Payment Mode</Label>
+                                        <Select value={formData.tax_payment_mode} onValueChange={val => setFormData({ ...formData, tax_payment_mode: val })}>
+                                            <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="Cash">Cash</SelectItem>
+                                                <SelectItem value="Bank">Bank</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                </div>
+                                <div className="flex justify-end">
+                                    <Button type="button" variant="secondary" size="sm" className="h-8 text-xs flex items-center gap-2">
+                                        <Upload className="w-3 h-3" /> Upload Tax Document
+                                    </Button>
                                 </div>
                             </div>
                         </div>
@@ -882,15 +941,16 @@ const VehicleList = () => {
                             </h4>
                             <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
                                 <div className="space-y-2 col-span-2">
-                                    <Label htmlFor="insurance_no" className={cn(isInsuranceRequired && "required")}>Policy Number</Label>
+                                    <Label htmlFor="insurance_no">Policy Number</Label>
                                     <Input id="insurance_no" value={formData.insurance_no} onChange={e => setFormData({ ...formData, insurance_no: e.target.value })} />
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="insurance_expiry_date" className={cn(isInsuranceRequired && "required")}>Expiry Date</Label>
-                                    <Input id="insurance_expiry_date" type="date" value={formData.insurance_expiry_date} onChange={e => setFormData({ ...formData, insurance_expiry_date: e.target.value })} />
+                                    <Input id="insurance_expiry_date" type="date" value={formData.insurance_expiry_date} onChange={e => setFormData({ ...formData, insurance_expiry_date: e.target.value })} className={cn(formErrors.insurance_expiry_date && "border-red-500")} />
+                                    {formErrors.insurance_expiry_date && <p className="text-[10px] text-red-500">{formErrors.insurance_expiry_date}</p>}
                                 </div>
                                 <div className="space-y-2">
-                                    <Label htmlFor="base_value" className={cn(isInsuranceRequired && "required")}>Base Value</Label>
+                                    <Label htmlFor="base_value">Base Value</Label>
                                     <Input id="base_value" type="number" value={formData.insurance_base_value} onChange={e => setFormData({ ...formData, insurance_base_value: e.target.value })} />
                                 </div>
                                 <div className="space-y-2">
@@ -902,7 +962,7 @@ const VehicleList = () => {
                                     <Input value={formData.gst_value} disabled className="bg-slate-50 font-semibold" />
                                 </div>
                                 <div className="space-y-2">
-                                    <Label className={cn(isInsuranceRequired && "required")}>Insurance Amount</Label>
+                                    <Label>Insurance Amount</Label>
                                     <Input value={formData.insurance_amount} disabled className="bg-slate-50 font-bold text-blue-600" />
                                 </div>
                             </div>

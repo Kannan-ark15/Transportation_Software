@@ -95,6 +95,7 @@ const LoadingAdvanceTable = ({ refreshKey = 0 }) => {
                                     <TableHead className="w-[70px]">Sl.No</TableHead>
                                     <TableHead>Voucher No</TableHead>
                                     <TableHead>Date</TableHead>
+                                    <TableHead>Invoice Date</TableHead>
                                     <TableHead>Vehicle No</TableHead>
                                     <TableHead>Owner</TableHead>
                                     <TableHead>Driver</TableHead>
@@ -110,6 +111,7 @@ const LoadingAdvanceTable = ({ refreshKey = 0 }) => {
                                         <TableCell className="text-xs text-slate-500">{i + 1}</TableCell>
                                         <TableCell className="font-medium">{r.voucher_number}</TableCell>
                                         <TableCell className="text-xs">{r.voucher_datetime ? new Date(r.voucher_datetime).toLocaleDateString() : '-'}</TableCell>
+                                        <TableCell className="text-xs">{r.invoice_date ? new Date(`${String(r.invoice_date).split('T')[0]}T00:00:00`).toLocaleDateString() : '-'}</TableCell>
                                         <TableCell>{r.vehicle_registration_number}</TableCell>
                                         <TableCell>{r.owner_name}</TableCell>
                                         <TableCell>{String(r.owner_type || '').trim().toLowerCase() === 'own' ? '-' : (r.driver_name || '-')}</TableCell>

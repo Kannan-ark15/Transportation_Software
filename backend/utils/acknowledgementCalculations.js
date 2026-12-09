@@ -7,6 +7,7 @@ const toNumber = (value, label) => {
 };
 
 const round = (value, decimals = 2) => Number(Number(value).toFixed(decimals));
+const roundDown = (value) => Math.floor(Number(value));
 
 const calculateAcknowledgementMetrics = ({
     runKms,
@@ -14,7 +15,8 @@ const calculateAcknowledgementMetrics = ({
     idealMileage,
     fuelPriceOnVoucherDate,
     fuelAmount,
-    driverBata
+    driverBata,
+    clottedAmount = 0
 } = {}) => {
     const safeRunKms = toNumber(runKms, 'Run Kms');
     const safeMileage = toNumber(mileage, 'Mileage');
@@ -22,6 +24,7 @@ const calculateAcknowledgementMetrics = ({
     const safeFuelPrice = toNumber(fuelPriceOnVoucherDate, 'Fuel price on voucher date');
     const safeFuelAmount = toNumber(fuelAmount, 'Fuel Amount');
     const safeDriverBata = toNumber(driverBata, 'Driver Bata');
+    const safeClottedAmount = toNumber(clottedAmount, 'Clotted Amount');
 
     if (safeRunKms < 0 || safeMileage < 0 || safeFuelPrice < 0 || safeFuelAmount < 0 || safeDriverBata < 0) {
         throw new Error('Acknowledgement calculation inputs cannot be negative');
@@ -40,10 +43,10 @@ const calculateAcknowledgementMetrics = ({
 
     if (mileageDifference > 0) {
         adjustmentType = 'Incentive';
-        incentiveForDriver = round(fuelCostDifference * 0.75);
+        incentiveForDriver = roundDown(Math.max(0, (fuelCostDifference * 0.75) - safeClottedAmount));
     } else if (mileageDifference < 0) {
         adjustmentType = 'Pay Cut';
-        paycut = round(fuelCostDifference);
+        paycut = roundDown(fuelCostDifference - safeClottedAmount);
     }
 
     const netAdjustment = adjustmentType === 'Incentive' ? incentiveForDriver : paycut;

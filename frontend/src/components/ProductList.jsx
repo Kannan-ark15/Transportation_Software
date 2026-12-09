@@ -57,7 +57,7 @@ const ProductList = () => {
     const [modalOpen, setModalOpen] = useState(false);
     const [modalMode, setModalMode] = useState('add'); // 'add', 'edit', 'view'
     const [selectedProduct, setSelectedProduct] = useState(null);
-    const [formData, setFormData] = useState({ product_name: '', measuring_unit: 'Tons' });
+    const [formData, setFormData] = useState({ product_name: '', measuring_unit: 'Tons', clotted_price: '' });
     const [submitting, setSubmitting] = useState(false);
     const allowedUnits = ['Tons', 'Nos'];
 
@@ -90,7 +90,8 @@ const ProductList = () => {
                 const rawUnit = row['Measuring Unit'] || row['measuring_unit'] || 'Tons';
                 const mappedData = {
                     product_name: row['Product Name'] || row['product_name'],
-                    measuring_unit: allowedUnits.includes(rawUnit) ? rawUnit : 'Tons'
+                    measuring_unit: allowedUnits.includes(rawUnit) ? rawUnit : 'Tons',
+                    clotted_price: row['Clotted Price'] || row['clotted_price'] || 0
                 };
 
                 if (!mappedData.product_name) continue;
@@ -121,6 +122,7 @@ const ProductList = () => {
     const exportColumns = [
         { header: 'Product Name', dataKey: 'product_name' },
         { header: 'Measuring Unit', dataKey: 'measuring_unit' },
+        { header: 'Clotted Price', dataKey: 'clotted_price' },
     ];
 
     const handleOpenModal = (mode, product = null) => {
@@ -128,9 +130,9 @@ const ProductList = () => {
         setSelectedProduct(product);
         if (product) {
             const mu = allowedUnits.includes(product.measuring_unit) ? product.measuring_unit : 'Tons';
-            setFormData({ product_name: product.product_name, measuring_unit: mu });
+            setFormData({ product_name: product.product_name, measuring_unit: mu, clotted_price: product.clotted_price ?? '' });
         } else {
-            setFormData({ product_name: '', measuring_unit: 'Tons' });
+            setFormData({ product_name: '', measuring_unit: 'Tons', clotted_price: '' });
         }
         setModalOpen(true);
     };
@@ -251,6 +253,7 @@ const ProductList = () => {
                                             <TableHead className="w-[80px] font-bold text-slate-700">S.No</TableHead>
                                             <TableHead className="font-bold text-slate-700">Product Name</TableHead>
                                             <TableHead className="font-bold text-slate-700">Measuring Unit</TableHead>
+                                            <TableHead className="font-bold text-slate-700">Clotted Price</TableHead>
                                             <TableHead className="text-right font-bold text-slate-700">Actions</TableHead>
                                         </TableRow>
                                     </TableHeader>
@@ -268,6 +271,7 @@ const ProductList = () => {
                                                         {p.measuring_unit}
                                                     </Badge>
                                                 </TableCell>
+                                                <TableCell>{Number(p.clotted_price || 0).toFixed(2)}</TableCell>
                                                 <TableCell className="text-right">
                                                     <div className="flex justify-end gap-1">
                                                         <Button
@@ -363,6 +367,20 @@ const ProductList = () => {
                                     </SelectItem>
                                 </SelectContent>
                             </Select>
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="clotted_price">Clotted Price</Label>
+                            <Input
+                                id="clotted_price"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={formData.clotted_price}
+                                disabled={modalMode === 'view'}
+                                onChange={e => setFormData({ ...formData, clotted_price: e.target.value })}
+                                placeholder="0.00"
+                            />
                         </div>
 
                         {modalMode !== 'view' && (

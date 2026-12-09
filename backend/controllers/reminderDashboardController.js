@@ -202,19 +202,19 @@ const getReminderDashboard = async (req, res, next) => {
 
                 UNION ALL
 
-                -- Transactions: Acknowledgement Pending / Shortage
+                -- Transactions: Acknowledgement Pending / Clotted
                 SELECT
                     'Transactions'::TEXT AS category,
                     CASE
                         WHEN ai.status = 'Pending' THEN 'Acknowledgement Pending'
-                        WHEN ai.status = 'Shortage' THEN 'Acknowledgement Shortage'
+                        WHEN ai.status = 'Clotted' THEN 'Acknowledgement Clotted'
                         ELSE 'Acknowledgement'
                     END::TEXT AS item,
                     COALESCE(la.vehicle_registration_number, ai.dealer_name, ai.invoice_number)::TEXT AS vehicle_party,
                     ai.acknowledgement_date::DATE AS due_date,
                     CASE
                         WHEN ai.status = 'Pending' THEN COALESCE(ai.ifa_amount, 0)
-                        WHEN ai.status = 'Shortage' THEN GREATEST(COALESCE(ai.ifa_amount, 0) - COALESCE(ai.returned_amount, 0), 0)
+                        WHEN ai.status = 'Clotted' THEN GREATEST(COALESCE(ai.ifa_amount, 0) - COALESCE(ai.returned_amount, 0), 0)
                         ELSE NULL
                     END::DECIMAL(12, 2) AS amount,
                     FALSE AS default_settled,
@@ -223,7 +223,7 @@ const getReminderDashboard = async (req, res, next) => {
                 FROM acknowledgement_invoices ai
                 JOIN acknowledgements a ON a.id = ai.acknowledgement_id
                 LEFT JOIN loading_advances la ON la.id = a.loading_advance_id
-                WHERE ai.status IN ('Pending', 'Shortage')
+                WHERE ai.status IN ('Pending', 'Clotted')
                   AND ai.acknowledgement_date IS NOT NULL
             )
             ),

@@ -5,7 +5,7 @@ const {
     round
 } = require('../utils/acknowledgementCalculations');
 
-const statuses = new Set(['Acknowledged', 'Shortage', 'Pending']);
+const statuses = new Set(['Acknowledged', 'Clotted', 'Pending']);
 const nearlyEqual = (a, b, eps = 0.01) => Math.abs(a - b) < eps;
 const buildAcknowledgementNumber = (invoiceNumber = '') =>
     `ACK${String(invoiceNumber).replace(/\s+/g, '')}`;
@@ -83,7 +83,7 @@ const getIncentiveTotals = async (client, acknowledgementId = null) => {
     };
 };
 
-const buildIncentiveMetrics = async (client, source, runMetrics, acknowledgementId = null) => {
+const buildIncentiveMetrics = async (client, source, runMetrics, acknowledgementId = null, clottedAmount = 0) => {
     if (runMetrics.runKms === null || runMetrics.mileage === null) {
         return { error: 'Last and current odometer are required to calculate acknowledgement incentive or pay cut' };
     }
@@ -112,7 +112,8 @@ const buildIncentiveMetrics = async (client, source, runMetrics, acknowledgement
             idealMileage,
             fuelPriceOnVoucherDate: fuelRate,
             fuelAmount,
-            driverBata
+            driverBata,
+            clottedAmount
         });
     } catch (error) {
         return { error: error.message };
@@ -219,7 +220,7 @@ const loadAcknowledgementDetail = async (db, id) => {
                 a.salary_after_incentive, a.paycut, a.salary_after_paycut, a.net_adjustment,
                 a.previous_net_adjustment, a.incentive_difference, a.incentive_average_percentage,
                 a.created_at, a.updated_at, la.vehicle_registration_number, la.voucher_datetime,
-                la.invoice_date, la.owner_type,
+                la.invoice_date, la.owner_type, la.product_name,
                 COALESCE(a.pump_name, la.pump_name) AS pump_name,
                 COALESCE(a.fuel_litre, la.fuel_litre) AS fuel_litre,
                 COALESCE(a.fuel_rate, la.fuel_rate) AS fuel_rate,
@@ -239,7 +240,7 @@ const loadAcknowledgementDetail = async (db, id) => {
 
     const invoiceRes = await db.query(
         `SELECT id, loading_advance_invoice_id, invoice_number, dealer_name, to_place, quantity, ifa_amount,
-                status, returned_amount, acknowledgement_number, acknowledgement_date
+                status, returned_amount, clotted_nos, acknowledgement_number, acknowledgement_date
          FROM acknowledgement_invoices
          WHERE acknowledgement_id = $1
          ORDER BY id`,
@@ -255,7 +256,13 @@ const buildAcknowledgementRows = async (client, loadingAdvanceId, items, existin
     }
 
     const invRes = await client.query(
-        'SELECT id, invoice_number, dealer_name, to_place, quantity, ifa_amount FROM loading_advance_invoices WHERE loading_advance_id = $1 ORDER BY id',
+        `SELECT lai.id, lai.invoice_number, lai.dealer_name, lai.to_place, lai.quantity, lai.ifa_amount,
+                COALESCE(p.clotted_price, 0) AS clotted_price
+         FROM loading_advance_invoices lai
+         JOIN loading_advances la ON la.id = lai.loading_advance_id
+         LEFT JOIN products p ON LOWER(TRIM(p.product_name)) = LOWER(TRIM(la.product_name))
+         WHERE lai.loading_advance_id = $1
+         ORDER BY lai.id`,
         [loadingAdvanceId]
     );
     if (invRes.rows.length === 0) return { error: 'No invoices found for this voucher' };
@@ -267,7 +274,10 @@ const buildAcknowledgementRows = async (client, loadingAdvanceId, items, existin
     for (const item of items) {
         const invId = String(item.loading_advance_invoice_id || item.invoice_id || '');
         const status = item.status;
-        const returned = Number(item.returned_amount || 0);
+        const clottedNos = status === 'Clotted' ? Number(item.clotted_nos || 0) : 0;
+        const returned = status === 'Clotted'
+            ? clottedNos * Number(invRes.rows.find(r => String(r.id) === invId)?.clotted_price || 0)
+            : Number(item.returned_amount || 0);
         if (!invMap.has(invId)) return { error: 'Invalid invoice selection' };
         if (seen.has(invId)) return { error: 'Duplicate invoice selection' };
         if (!statuses.has(status)) return { error: 'Invalid acknowledgement status' };
@@ -277,8 +287,13 @@ const buildAcknowledgementRows = async (client, loadingAdvanceId, items, existin
         if (status === 'Acknowledged' && !nearlyEqual(returned, ifa)) {
             return { error: `Returned amount must equal IFA for invoice ${inv.invoice_number}` };
         }
-        if (status === 'Shortage' && !(returned > 0 && returned < ifa)) {
-            return { error: `Returned amount must be less than IFA for invoice ${inv.invoice_number}` };
+        if (status === 'Clotted') {
+            if (!Number.isFinite(clottedNos) || clottedNos <= 0) {
+                return { error: `Clotted nos must be greater than 0 for invoice ${inv.invoice_number}` };
+            }
+            if (returned < 0 || returned >= ifa) {
+                return { error: `Clotted amount must be less than IFA for invoice ${inv.invoice_number}` };
+            }
         }
         if (status === 'Pending' && returned !== 0) {
             return { error: `Returned amount must be 0 for invoice ${inv.invoice_number}` };
@@ -286,12 +301,15 @@ const buildAcknowledgementRows = async (client, loadingAdvanceId, items, existin
 
         const existing = existingRowsByInvoiceId.get(invId);
         const existingReturned = Number(existing?.returned_amount || 0);
-        const changed = !existing || existing.status !== status || !nearlyEqual(existingReturned, returned);
+        const existingClottedNos = Number(existing?.clotted_nos || 0);
+        const changed = !existing || existing.status !== status || !nearlyEqual(existingReturned, returned)
+            || (status === 'Clotted' && !nearlyEqual(existingClottedNos, clottedNos, 0.001));
 
         rows.push({
             ...inv,
             status,
             returned_amount: returned,
+            clotted_nos: clottedNos,
             acknowledgement_number: existing?.acknowledgement_number || buildAcknowledgementNumber(inv.invoice_number),
             acknowledgement_date: changed ? today() : toDateOnly(existing.acknowledgement_date)
         });
@@ -302,6 +320,7 @@ const buildAcknowledgementRows = async (client, loadingAdvanceId, items, existin
 
     const totalIfa = rows.reduce((sum, row) => sum + (Number(row.ifa_amount) || 0), 0);
     const totalReturned = rows.reduce((sum, row) => sum + (Number(row.returned_amount) || 0), 0);
+    const clottedAmount = rows.reduce((sum, row) => sum + (row.status === 'Clotted' ? Number(row.returned_amount) : 0), 0);
     const voucherPendingAmount = Number((totalIfa - totalReturned).toFixed(2));
     if (voucherPendingAmount < 0) return { error: 'Total returned exceeds total IFA' };
     const isVoucherAcknowledged = rows.every(row => row.status === 'Acknowledged');
@@ -309,6 +328,7 @@ const buildAcknowledgementRows = async (client, loadingAdvanceId, items, existin
     return {
         rows,
         voucherPendingAmount,
+        clottedAmount,
         voucherStatus: isVoucherAcknowledged ? 'Ready for Settlement' : 'Pending'
     };
 };
@@ -336,10 +356,10 @@ const getAllAcknowledgements = async (req, res, next) => {
                             SELECT string_agg(ai.invoice_number, ', ' ORDER BY ai.invoice_number)
                             FROM acknowledgement_invoices ai
                             WHERE ai.acknowledgement_id = a.id
-                                AND ai.status IN ('Pending', 'Shortage')
+                                AND ai.status IN ('Pending', 'Clotted')
                         ),
                         ''
-                    ) AS pending_shortage_invoice_numbers
+                    ) AS pending_clotted_invoice_numbers
              FROM acknowledgements a
              JOIN loading_advances la ON la.id = a.loading_advance_id
              ORDER BY a.created_at DESC`
@@ -391,11 +411,10 @@ const createAcknowledgement = async (req, res, next) => {
         const metrics = parseRunMetrics(vehicleSummary.source, last_odometer, current_odometer);
         if (metrics.error) return res.status(400).json({ success: false, message: metrics.error });
 
-        const incentiveMetrics = await buildIncentiveMetrics(client, vehicleSummary.source, metrics);
-        if (incentiveMetrics.error) return res.status(400).json({ success: false, message: incentiveMetrics.error });
-
         const built = await buildAcknowledgementRows(client, loading_advance_id, items);
         if (built.error) return res.status(400).json({ success: false, message: built.error });
+        const incentiveMetrics = await buildIncentiveMetrics(client, vehicleSummary.source, metrics, null, built.clottedAmount);
+        if (incentiveMetrics.error) return res.status(400).json({ success: false, message: incentiveMetrics.error });
 
         await client.query('BEGIN');
         inTx = true;
@@ -439,12 +458,12 @@ const createAcknowledgement = async (req, res, next) => {
         );
         const ackId = ackRes.rows[0].id;
         const insert = `INSERT INTO acknowledgement_invoices
-            (acknowledgement_id, loading_advance_invoice_id, invoice_number, dealer_name, to_place, quantity, ifa_amount, status, returned_amount, acknowledgement_number, acknowledgement_date)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`;
+            (acknowledgement_id, loading_advance_invoice_id, invoice_number, dealer_name, to_place, quantity, ifa_amount, status, returned_amount, clotted_nos, acknowledgement_number, acknowledgement_date)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`;
         for (const row of built.rows) {
             await client.query(insert, [
                 ackId, row.id, row.invoice_number, row.dealer_name, row.to_place, row.quantity, row.ifa_amount,
-                row.status, row.returned_amount, row.acknowledgement_number, row.acknowledgement_date
+                row.status, row.returned_amount, row.clotted_nos, row.acknowledgement_number, row.acknowledgement_date
             ]);
         }
         await client.query('COMMIT');
@@ -508,17 +527,16 @@ const updateAcknowledgement = async (req, res, next) => {
         const metrics = parseRunMetrics(vehicleSummary.source, last_odometer, current_odometer);
         if (metrics.error) return res.status(400).json({ success: false, message: metrics.error });
 
-        const incentiveMetrics = await buildIncentiveMetrics(client, vehicleSummary.source, metrics, id);
-        if (incentiveMetrics.error) return res.status(400).json({ success: false, message: incentiveMetrics.error });
-
         const existingRows = await client.query(
-            'SELECT loading_advance_invoice_id, status, returned_amount, acknowledgement_number, acknowledgement_date FROM acknowledgement_invoices WHERE acknowledgement_id = $1',
+            'SELECT loading_advance_invoice_id, status, returned_amount, clotted_nos, acknowledgement_number, acknowledgement_date FROM acknowledgement_invoices WHERE acknowledgement_id = $1',
             [id]
         );
         const existingRowsByInvoiceId = new Map(existingRows.rows.map(row => [String(row.loading_advance_invoice_id), row]));
 
         const built = await buildAcknowledgementRows(client, acknowledgement.loading_advance_id, items, existingRowsByInvoiceId);
         if (built.error) return res.status(400).json({ success: false, message: built.error });
+        const incentiveMetrics = await buildIncentiveMetrics(client, vehicleSummary.source, metrics, id, built.clottedAmount);
+        if (incentiveMetrics.error) return res.status(400).json({ success: false, message: incentiveMetrics.error });
 
         await client.query('BEGIN');
         inTx = true;
@@ -585,13 +603,14 @@ const updateAcknowledgement = async (req, res, next) => {
         const updateInvoice = `UPDATE acknowledgement_invoices
             SET status = $3,
                 returned_amount = $4,
-                acknowledgement_number = $5,
-                acknowledgement_date = $6
+                clotted_nos = $5,
+                acknowledgement_number = $6,
+                acknowledgement_date = $7
             WHERE acknowledgement_id = $1
               AND loading_advance_invoice_id = $2`;
         const insertInvoice = `INSERT INTO acknowledgement_invoices
-            (acknowledgement_id, loading_advance_invoice_id, invoice_number, dealer_name, to_place, quantity, ifa_amount, status, returned_amount, acknowledgement_number, acknowledgement_date)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`;
+            (acknowledgement_id, loading_advance_invoice_id, invoice_number, dealer_name, to_place, quantity, ifa_amount, status, returned_amount, clotted_nos, acknowledgement_number, acknowledgement_date)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`;
 
         for (const row of built.rows) {
             const result = await client.query(updateInvoice, [
@@ -599,13 +618,14 @@ const updateAcknowledgement = async (req, res, next) => {
                 row.id,
                 row.status,
                 row.returned_amount,
+                row.clotted_nos,
                 row.acknowledgement_number,
                 row.acknowledgement_date
             ]);
             if (result.rowCount === 0) {
                 await client.query(insertInvoice, [
                     id, row.id, row.invoice_number, row.dealer_name, row.to_place, row.quantity, row.ifa_amount,
-                    row.status, row.returned_amount, row.acknowledgement_number, row.acknowledgement_date
+                    row.status, row.returned_amount, row.clotted_nos, row.acknowledgement_number, row.acknowledgement_date
                 ]);
             }
         }
