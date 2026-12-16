@@ -250,26 +250,32 @@ const LoadingAdvance = () => {
                                     <CardTitle className="text-sm text-accent">Trip & Voucher Information</CardTitle>
                                 </CardHeader>
                                 <CardContent className="space-y-2 p-3">
-                                    <div className={sectionGridClassName}>
-                                        <div className={sectionPaneClassName}>
-                                            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Manual Entry</p>
-                                            <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Vehicle Registration Number</Label><Select value={form.vehicle_registration_number} onValueChange={onVehicleChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select vehicle" /></SelectTrigger><SelectContent>{eligibleVehicles.map(v => <SelectItem key={v.id} value={v.vehicle_no}>{v.vehicle_no}</SelectItem>)}</SelectContent></Select></div>
-                                            <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Product Name</Label><Select value={form.product_name} onValueChange={onProductChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select product" /></SelectTrigger><SelectContent>{products.map(p => <SelectItem key={p.id} value={p.product_name}>{p.product_name}</SelectItem>)}</SelectContent></Select></div>
-                                            <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Invoice Date</Label><Input className={inputClassName} type="date" value={form.invoice_date} onChange={e => setForm(f => ({ ...f, invoice_date: e.target.value }))} /></div>
+                                    <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                                        <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Voucher Number</Label><Input className={inputClassName} disabled value={voucherDisplay} /></div>
+                                        <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Voucher Date & Time</Label><Input className={inputClassName} disabled value={now} /></div>
+                                    </div>
+                                    <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+                                        <div className={fieldWrapClassName}>
+                                            <Label className={`${fieldLabelClassName} ${!isCommissioned && !isOwn ? 'required' : ''}`}>Driver Name</Label>
+                                            {isDedicated ? (
+                                                <Input className={inputClassName} placeholder="Type driver name" value={form.driver_name} onChange={e => setForm(f => ({ ...f, driver_name: e.target.value }))} />
+                                            ) : (
+                                                <Select value={form.driver_name} onValueChange={v => setForm(f => ({ ...f, driver_name: v }))} disabled={isCommissioned}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select driver" /></SelectTrigger><SelectContent>{drivers.map(d => <SelectItem key={d.id} value={d.driver_name}>{d.driver_name}</SelectItem>)}</SelectContent></Select>
+                                            )}
                                         </div>
-                                        <div className={sectionPaneClassName}>
-                                            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Loaded Details</p>
-                                            <div className="grid grid-cols-2 gap-2">
-                                                <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Voucher Number</Label><Input className={inputClassName} disabled value={voucherDisplay} /></div>
-                                                <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Voucher Date & Time</Label><Input className={inputClassName} disabled value={now} /></div>
-                                                {[['Vehicle Type', form.vehicle_type], ['Vehicle Sub Type', form.vehicle_sub_type], ['Vehicle Body Type', form.vehicle_body_type], ['Owner Name', form.owner_name], ['Owner Type', form.owner_type]].map(([l, v]) => (
-                                                    <div key={l} className={fieldWrapClassName}>
-                                                        <Label className={fieldLabelClassName}>{l}</Label>
-                                                        <Input className={inputClassName} disabled value={v || ''} />
-                                                    </div>
-                                                ))}
+                                        <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Vehicle Registration Number</Label><Select value={form.vehicle_registration_number} onValueChange={onVehicleChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select vehicle" /></SelectTrigger><SelectContent>{eligibleVehicles.map(v => <SelectItem key={v.id} value={v.vehicle_no}>{v.vehicle_no}</SelectItem>)}</SelectContent></Select></div>
+                                        <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Product Name</Label><Select value={form.product_name} onValueChange={onProductChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select product" /></SelectTrigger><SelectContent>{products.map(p => <SelectItem key={p.id} value={p.product_name}>{p.product_name}</SelectItem>)}</SelectContent></Select></div>
+                                    </div>
+                                    <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+                                        <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Invoice Date</Label><Input className={inputClassName} type="date" value={form.invoice_date} onChange={e => setForm(f => ({ ...f, invoice_date: e.target.value }))} /></div>
+                                    </div>
+                                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                                        {[['Vehicle Type', form.vehicle_type], ['Vehicle Sub Type', form.vehicle_sub_type], ['Vehicle Body Type', form.vehicle_body_type], ['Owner Name', form.owner_name], ['Owner Type', form.owner_type]].map(([l, v]) => (
+                                            <div key={l} className={fieldWrapClassName}>
+                                                <Label className={fieldLabelClassName}>{l}</Label>
+                                                <Input className={inputClassName} disabled value={v || ''} />
                                             </div>
-                                        </div>
+                                        ))}
                                     </div>
                                 </CardContent>
                             </Card>
@@ -349,11 +355,6 @@ const LoadingAdvance = () => {
                                                 <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${!isDedicated ? 'required' : ''}`}>Pump Name</Label><Select value={form.pump_name} onValueChange={onPumpChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select pump" /></SelectTrigger><SelectContent>{pumps.map(p => <SelectItem key={p.id} value={p.pump_name}>{p.pump_name}</SelectItem>)}</SelectContent></Select></div>
                                                 <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${!isDedicated ? 'required' : ''}`}>Fuel Litre</Label><Input className={inputClassName} type="number" step="0.01" value={form.fuel_litre} onChange={e => setForm(f => ({ ...f, fuel_litre: e.target.value }))} /></div>
                                                 <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${!isDedicated ? 'required' : ''}`}>Fuel Rate</Label><Input className={inputClassName} type="number" step="0.01" value={form.fuel_rate} onChange={e => setForm(f => ({ ...f, fuel_rate: e.target.value }))} /></div>
-                                                {isDedicated ? (
-                                                    <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Driver Name</Label><Input className={inputClassName} placeholder="Type driver name" value={form.driver_name} onChange={e => setForm(f => ({ ...f, driver_name: e.target.value }))} /></div>
-                                                ) : (
-                                                    <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${isCommissioned ? '' : 'required'}`}>Driver Name</Label><Select value={form.driver_name} onValueChange={v => setForm(f => ({ ...f, driver_name: v }))} disabled={isCommissioned}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select driver" /></SelectTrigger><SelectContent>{drivers.map(d => <SelectItem key={d.id} value={d.driver_name}>{d.driver_name}</SelectItem>)}</SelectContent></Select></div>
-                                                )}
                                                 <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${isDedicated ? '' : 'required'}`}>Driver Loading Advance</Label><Input className={inputClassName} type="number" step="0.01" disabled value={form.driver_loading_advance} /></div>
                                                 <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>TDS</Label><Input className={inputClassName} type="number" step="0.01" value={form.tds} onChange={e => setForm(f => ({ ...f, tds: e.target.value }))} /></div>
                                             </div>

@@ -34,6 +34,7 @@ const getReadyVouchers = async (req, res, next) => {
                 la.id AS loading_advance_id,
                 la.vehicle_registration_number AS vehicle_number,
                 a.voucher_number,
+                la.voucher_datetime::DATE AS voucher_date,
                 COALESCE(
                     la.sum_ifas,
                     (SELECT SUM(lai.ifa_amount) FROM loading_advance_invoices lai WHERE lai.loading_advance_id = la.id),

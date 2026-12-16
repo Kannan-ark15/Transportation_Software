@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { isHofLogin } from '../utils/authorization';
 import { ownerAPI, vehicleAPI } from '../services/api';
 import Pagination from './Pagination';
 import {
@@ -356,6 +357,7 @@ const VehicleList = () => {
 
     // ... existing functions ...
     const handleOpenModal = (mode, vehicle = null) => {
+        if (mode === 'edit' && !isHofLogin()) return;
         setModalMode(mode);
         setSelectedVehicle(vehicle);
         setFormErrors({});
@@ -636,7 +638,7 @@ const VehicleList = () => {
                                                         <Button variant="ghost" size="icon" onClick={() => handleOpenModal('view', v)} className="h-8 w-8 text-slate-500 hover:text-blue-600 hover:bg-blue-50">
                                                             <Eye className="h-4 w-4" />
                                                         </Button>
-                                                        <Button variant="ghost" size="icon" onClick={() => handleOpenModal('edit', v)} className="h-8 w-8 text-slate-500 hover:text-amber-600 hover:bg-amber-50">
+                                                        <Button variant="ghost" size="icon" onClick={() => handleOpenModal('edit', v)} disabled={!isHofLogin()} className="h-8 w-8 text-slate-500 hover:text-amber-600 hover:bg-amber-50">
                                                             <Edit className="h-4 w-4" />
                                                         </Button>
                                                         <Button variant="ghost" size="icon" onClick={() => handleDelete(v.id, v.vehicle_no)} className="h-8 w-8 text-slate-500 hover:text-red-600 hover:bg-red-50">

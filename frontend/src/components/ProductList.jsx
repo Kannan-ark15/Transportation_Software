@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { isHofLogin } from '../utils/authorization';
 import DataToolbar from './common/DataToolbar';
 import { productAPI } from '../services/api';
 import Pagination from './Pagination';
@@ -126,6 +127,7 @@ const ProductList = () => {
     ];
 
     const handleOpenModal = (mode, product = null) => {
+        if (mode === 'edit' && !isHofLogin()) return;
         setModalMode(mode);
         setSelectedProduct(product);
         if (product) {
@@ -286,6 +288,7 @@ const ProductList = () => {
                                                             variant="ghost"
                                                             size="icon"
                                                             onClick={() => handleOpenModal('edit', p)}
+                                                            disabled={!isHofLogin()}
                                                             className="h-8 w-8 text-slate-500 hover:text-amber-600 hover:bg-amber-50"
                                                         >
                                                             <Edit className="h-4 w-4" />

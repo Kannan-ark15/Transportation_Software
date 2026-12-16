@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { isHofLogin } from '../utils/authorization';
 import DataToolbar from './common/DataToolbar';
 import { pumpAPI } from '../services/api';
 import Pagination from './Pagination';
@@ -134,6 +135,7 @@ const PumpList = () => {
     ];
 
     const handleOpenModal = (mode, pump = null) => {
+        if (mode === 'edit' && !isHofLogin()) return;
         setModalMode(mode);
         setSelectedPump(pump);
         if (pump) {
@@ -309,6 +311,7 @@ const PumpList = () => {
                                                             variant="ghost"
                                                             size="icon"
                                                             onClick={() => handleOpenModal('edit', p)}
+                                                            disabled={!isHofLogin()}
                                                             className="h-8 w-8 text-slate-500 hover:text-amber-600 hover:bg-amber-50"
                                                         >
                                                             <Edit className="h-4 w-4" />

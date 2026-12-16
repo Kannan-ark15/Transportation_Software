@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { isHofLogin } from '../utils/authorization';
 import DataToolbar from './common/DataToolbar';
 import { bankAPI } from '../services/api';
 import Pagination from './Pagination';
@@ -137,6 +138,7 @@ const BankList = () => {
 
 
     const handleOpenModal = (mode, bank = null) => {
+        if (mode === 'edit' && !isHofLogin()) return;
         setModalMode(mode);
         setSelectedBank(bank);
         setFormErrors({});
@@ -325,7 +327,7 @@ const BankList = () => {
                                                         <Button variant="ghost" size="icon" onClick={() => handleOpenModal('view', b)} className="h-8 w-8 text-slate-500 hover:text-blue-600 hover:bg-blue-50">
                                                             <Eye className="h-4 w-4" />
                                                         </Button>
-                                                        <Button variant="ghost" size="icon" onClick={() => handleOpenModal('edit', b)} className="h-8 w-8 text-slate-500 hover:text-amber-600 hover:bg-amber-50">
+                                                        <Button variant="ghost" size="icon" onClick={() => handleOpenModal('edit', b)} disabled={!isHofLogin()} className="h-8 w-8 text-slate-500 hover:text-amber-600 hover:bg-amber-50">
                                                             <Edit className="h-4 w-4" />
                                                         </Button>
                                                         <Button variant="ghost" size="icon" onClick={() => handleDelete(b.id, b.bank_name)} className="h-8 w-8 text-slate-500 hover:text-red-600 hover:bg-red-50">
