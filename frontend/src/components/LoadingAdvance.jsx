@@ -65,6 +65,7 @@ const LoadingAdvance = () => {
     const [vehicles, setVehicles] = useState([]), [products, setProducts] = useState([]), [places, setPlaces] = useState([]), [dealers, setDealers] = useState([]), [pumps, setPumps] = useState([]), [drivers, setDrivers] = useState([]), [form, setForm] = useState(emptyForm), [loading, setLoading] = useState(true), [submitting, setSubmitting] = useState(false), [error, setError] = useState(''), [success, setSuccess] = useState(''), [lastSaved, setLastSaved] = useState(null), [voucherDisplay, setVoucherDisplay] = useState('Loading...'), [now] = useState(() => new Date().toLocaleString()), [modalOpen, setModalOpen] = useState(false), [refreshKey, setRefreshKey] = useState(0);
     const eligibleVehicles = useMemo(() => vehicles.filter(isVehicleEligibleForLoadingAdvance), [vehicles]);
     const loginPrefix = (() => { try { return JSON.parse(localStorage.getItem('auth_user') || '{}')?.login_prefix; } catch { return undefined; } })();
+    const isHofLogin = String(loginPrefix || '').trim().toUpperCase() === 'HOF';
     const isContainer = String(form.vehicle_body_type || '').toLowerCase().includes('container');
     const sumIfas = form.invoices.reduce((s, i) => s + (Number(i.quantity) || 0) * (Number(i.kt_freight) || 0), 0);
     const unloadingCharges = Number(form.invoices.reduce(
@@ -316,7 +317,7 @@ const LoadingAdvance = () => {
                                         <div className={sectionPaneClassName}>
                                             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Manual Entry</p>
                                             <div className="grid grid-cols-2 gap-2">
-                                                <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Driver Bata</Label><Input className={inputClassName} type="number" step="0.01" disabled value={form.driver_bata} /></div>
+                                                <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Driver Bata</Label><Input className={inputClassName} type="number" step="0.01" disabled={!isHofLogin} value={form.driver_bata} onChange={e => setForm(f => ({ ...f, driver_bata: e.target.value }))} /></div>
                                                 <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Unloading Charges (Rate × Qty)</Label><Input className={inputClassName} type="number" step="0.01" disabled value={unloadingCharges.toFixed(2)} /></div>
                                                 <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Tarpaulin</Label><Input className={inputClassName} type="number" step="0.01" disabled={isContainer} value={isContainer ? 0 : form.tarpaulin} onChange={e => setForm(f => ({ ...f, tarpaulin: e.target.value }))} /></div>
                                                 <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>City Tax</Label><Input className={inputClassName} type="number" step="0.01" value={form.city_tax} onChange={e => setForm(f => ({ ...f, city_tax: e.target.value }))} /></div>
