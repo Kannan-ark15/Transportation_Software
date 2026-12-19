@@ -334,8 +334,8 @@ const RateCardList = () => {
                                                     </div>
                                                 </TableCell>
                                                 <TableCell>
-                                                    <div className="text-xs text-slate-600">B: Ã¢â€šÂ¹{r.driver_bata || 0}</div>
-                                                    <div className="text-xs text-slate-600">A: Ã¢â€šÂ¹{r.advance || 0}</div>
+                                                    <div className="text-xs text-slate-600">B: ₹{r.driver_bata || 0}</div>
+                                                    <div className="text-xs text-slate-600">A: ₹{r.advance || 0}</div>
                                                 </TableCell>
                                                 <TableCell className="text-right">
                                                     <div className="flex justify-end gap-1">
@@ -437,7 +437,7 @@ const RateCardList = () => {
                             </h4>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-4 bg-slate-50/50 rounded-xl border border-slate-100">
                                 <div className="space-y-2 text-center md:text-left">
-                                    <Label htmlFor="rcl_freight" className="required text-base font-bold text-slate-700">RCL Freight (Ã¢â€šÂ¹)</Label>
+                                    <Label htmlFor="rcl_freight" className="required text-base font-bold text-slate-700">RCL Freight (₹)</Label>
                                     <Input
                                         id="rcl_freight"
                                         type="number"
@@ -454,7 +454,7 @@ const RateCardList = () => {
                                         <ArrowRightLeft className="w-3 h-3" /> KT Freight (AUTO)
                                     </div>
                                     <span className="text-2xl font-black text-white">
-                                        {formData.kt_freight ? `Ã¢â€šÂ¹${formData.kt_freight}` : '--'}
+                                        {formData.kt_freight ? `₹${formData.kt_freight}` : '--'}
                                     </span>
                                     <span className="text-[9px] text-blue-200 mt-1 opacity-75">Calculation: Floor(RCL)</span>
                                 </div>

@@ -19,8 +19,13 @@ class PlaceModel {
         const ktFreight = hasValue(rateCard.kt_freight)
             ? toNumber(rateCard.kt_freight)
             : (hasRcl && Number.isFinite(rclFreight) ? Math.floor(rclFreight) : 0);
-        const isOpenContainer = String(rateCard.vehicle_body_type || '').trim().toLowerCase() === 'open container';
-        const tarpaulin = isOpenContainer ? (toNumberOrNull(rateCard.tarpaulin) ?? 0) : null;
+        const vehicleType = String(rateCard.vehicle_type || '').trim().toLowerCase();
+        const bodyType = String(rateCard.vehicle_body_type || '').trim().toLowerCase();
+        const hasLegacyConfiguration = Boolean(rateCard.vehicle_sub_type || rateCard.vehicle_body_type);
+        const isTarpaulinApplicable = vehicleType !== 'bulker'
+            && bodyType !== 'bulker'
+            && (!hasLegacyConfiguration || bodyType === 'open container');
+        const tarpaulin = isTarpaulinApplicable ? (toNumberOrNull(rateCard.tarpaulin) ?? 0) : null;
 
         return {
             vehicle_type: rateCard.vehicle_type || null,

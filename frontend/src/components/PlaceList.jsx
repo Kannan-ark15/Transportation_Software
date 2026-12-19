@@ -72,29 +72,14 @@ const PlaceList = () => {
     const [rateChartNotice, setRateChartNotice] = useState('');
     const rateChartNoticeTimeout = useRef(null);
 
-    const vehicleTypes = ['LCV', 'HCV'];
-    const subTypesMap = {
-        'LCV': ['6 WHEELER'],
-        'HCV': ['14 WHEELER', '16 WHEELER', '22 WHEELER']
-    };
-    const bodyTypesMap = {
-        '6 WHEELER': ['Open Container', 'Container'],
-        '14 WHEELER': ['Open Container', 'Container', 'Bulker'],
-        '16 WHEELER': ['Open Container', 'Container', 'Bulker'],
-        '22 WHEELER': ['Trailer', 'Container']
-    };
-
-    const rateTypeOptions = vehicleTypes.flatMap((vehicleType) =>
-        (subTypesMap[vehicleType] || []).flatMap((subType) =>
-            (bodyTypesMap[subType] || []).map((bodyType) => ({
-                value: `${vehicleType}|${subType}|${bodyType}`,
-                label: `${vehicleType} - ${subType} - ${bodyType}`,
-                vehicle_type: vehicleType,
-                vehicle_sub_type: subType,
-                vehicle_body_type: bodyType
-            }))
-        )
-    );
+    const vehicleTypes = ['SCV', 'LCV', 'HCV', 'Bulker'];
+    const rateTypeOptions = vehicleTypes.map((vehicleType) => ({
+        value: vehicleType,
+        label: vehicleType,
+        vehicle_type: vehicleType,
+        vehicle_sub_type: '',
+        vehicle_body_type: ''
+    }));
 
     const createRateChartRow = (data = {}) => ({
         _key: data.id ? `rate-${data.id}` : `rate-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -114,8 +99,18 @@ const PlaceList = () => {
     const getRateTypeKey = (row) => (
         row.vehicle_type && row.vehicle_sub_type && row.vehicle_body_type
             ? `${row.vehicle_type}|${row.vehicle_sub_type}|${row.vehicle_body_type}`
-            : ''
+            : (row.vehicle_type || '')
     );
+
+    const isTarpaulinApplicable = (row) => {
+        const vehicleType = String(row.vehicle_type || '').trim().toLowerCase();
+        const bodyType = String(row.vehicle_body_type || '').trim().toLowerCase();
+        if (vehicleType === 'bulker' || bodyType === 'bulker') return false;
+        if (row.vehicle_sub_type || row.vehicle_body_type) {
+            return bodyType === 'open container';
+        }
+        return vehicleType !== '';
+    };
 
     useEffect(() => { loadData(); }, []);
     useEffect(() => {
@@ -276,7 +271,6 @@ const PlaceList = () => {
     const handleRateTypeChange = (index, value) => {
         const selected = rateTypeOptions.find(option => option.value === value);
         if (!selected) return;
-        const isOpenContainer = String(selected.vehicle_body_type || '').toLowerCase() === 'open container';
         setRateChartRows(prev => prev.map((row, i) => (
             i === index
                 ? {
@@ -284,7 +278,7 @@ const PlaceList = () => {
                     vehicle_type: selected.vehicle_type,
                     vehicle_sub_type: selected.vehicle_sub_type,
                     vehicle_body_type: selected.vehicle_body_type,
-                    tarpaulin: isOpenContainer ? row.tarpaulin : ''
+                    tarpaulin: selected.vehicle_type === 'Bulker' ? '' : row.tarpaulin
                 }
                 : row
         )));
@@ -294,8 +288,7 @@ const PlaceList = () => {
         setRateChartRows(prev => prev.map((row, i) => {
             if (i !== index) return row;
             if (field === 'tarpaulin') {
-                const isOpenContainer = String(row.vehicle_body_type || '').toLowerCase() === 'open container';
-                if (!isOpenContainer) return { ...row, tarpaulin: '' };
+                if (!isTarpaulinApplicable(row)) return { ...row, tarpaulin: '' };
             }
             const updated = { ...row, [field]: value };
             if (field === 'rcl_freight') {
@@ -321,7 +314,7 @@ const PlaceList = () => {
             }
 
             const missingRequired = sanitizedRateCards.some(row => (
-                !row.vehicle_type || !row.vehicle_sub_type || !row.vehicle_body_type
+                !row.vehicle_type
                 || row.rcl_freight === '' || row.rcl_freight === null || row.rcl_freight === undefined
                 || row.driver_bata === '' || row.driver_bata === null || row.driver_bata === undefined
                 || row.advance === '' || row.advance === null || row.advance === undefined
@@ -338,11 +331,12 @@ const PlaceList = () => {
                 const kt = row.kt_freight !== '' && row.kt_freight !== null && row.kt_freight !== undefined
                     ? row.kt_freight
                     : (Number.isFinite(rcl) ? Math.floor(rcl).toString() : '');
-                const isOpenContainer = String(row.vehicle_body_type || '').toLowerCase() === 'open container';
                 return {
                     ...row,
+                    vehicle_sub_type: row.vehicle_sub_type || null,
+                    vehicle_body_type: row.vehicle_body_type || null,
                     kt_freight: kt,
-                    tarpaulin: isOpenContainer ? row.tarpaulin : null
+                    tarpaulin: isTarpaulinApplicable(row) ? row.tarpaulin : null
                 };
             });
 
@@ -508,7 +502,7 @@ const PlaceList = () => {
                                         <TableRow>
                                             <TableHead className="w-[80px] font-bold text-slate-700">S.No</TableHead>
                                             <TableHead className="font-bold text-slate-700">Company</TableHead>
-                                            <TableHead className="font-bold text-slate-700">Route Map (From â†’ To)</TableHead>
+                                            <TableHead className="font-bold text-slate-700">Route Map (From → To)</TableHead>
                                             <TableHead className="font-bold text-slate-700">Distance</TableHead>
                                             <TableHead className="font-bold text-slate-700">Product</TableHead>
                                             <TableHead className="text-right font-bold text-slate-700">Actions</TableHead>
@@ -823,15 +817,15 @@ const PlaceList = () => {
                                                         </td>
                                                         <td className="px-3 py-2">
                                                             {(() => {
-                                                                const isOpenContainer = String(row.vehicle_body_type || '').toLowerCase() === 'open container';
+                                                                const tarpaulinApplicable = isTarpaulinApplicable(row);
                                                                 return (
                                                             <Input
                                                                 type="number"
                                                                 value={row.tarpaulin}
-                                                                disabled={modalMode === 'view' || !isOpenContainer}
+                                                                disabled={modalMode === 'view' || !tarpaulinApplicable}
                                                                 onChange={(e) => handleRateRowChange(index, 'tarpaulin', e.target.value)}
                                                                 className="h-9 text-xs"
-                                                                placeholder={isOpenContainer ? "Enter tarpaulin" : "Not applicable"}
+                                                                placeholder={tarpaulinApplicable ? "Enter tarpaulin" : "Not applicable"}
                                                             />
                                                                 );
                                                             })()}
@@ -868,7 +862,7 @@ const PlaceList = () => {
                                                                 <Trash2 className="h-4 w-4" />
                                                             </Button>
                                                         ) : (
-                                                            <span className="text-slate-300">â€”</span>
+                                                            <span className="text-slate-300">—</span>
                                                         )}
                                                     </td>
                                                 </tr>

@@ -3,8 +3,6 @@ const PlaceModel = require('../models/placeModel');
 const validateRateCards = (rateCards) => {
     const requiredFields = [
         ['vehicle_type', 'Vehicle Type'],
-        ['vehicle_sub_type', 'Vehicle Sub Type'],
-        ['vehicle_body_type', 'Vehicle Body Type'],
         ['rcl_freight', 'RCL Freight'],
         ['driver_bata', 'Driver Bata'],
         ['advance', 'Advance'],

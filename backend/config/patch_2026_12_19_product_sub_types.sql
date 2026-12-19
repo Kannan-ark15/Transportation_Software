@@ -1,0 +1,9 @@
+BEGIN;
+
+ALTER TABLE IF EXISTS products
+    ADD COLUMN IF NOT EXISTS product_sub_types TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
+
+ALTER TABLE IF EXISTS loading_advance_invoices
+    ADD COLUMN IF NOT EXISTS product_sub_type VARCHAR(255);
+
+COMMIT;

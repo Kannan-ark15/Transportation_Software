@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import DataToolbar from './common/DataToolbar';
 import { dealerAPI, placeAPI } from '../services/api';
 import Pagination from './Pagination';
@@ -49,6 +49,63 @@ import {
 import { cn } from '@/lib/utils';
 import { showAlert, showConfirm } from '@/lib/dialogService';
 
+const normalizeDealerName = (name) => String(name || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\b(pvt|private|limited|ltd|llp|inc|company|co)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const dealerNameSimilarity = (left, right) => {
+    const a = normalizeDealerName(left);
+    const b = normalizeDealerName(right);
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+
+    const rows = Array.from({ length: b.length + 1 }, (_, index) => [index]);
+    for (let i = 0; i <= a.length; i += 1) rows[0][i] = i;
+    for (let i = 1; i <= b.length; i += 1) {
+        for (let j = 1; j <= a.length; j += 1) {
+            rows[i][j] = Math.min(
+                rows[i - 1][j] + 1,
+                rows[i][j - 1] + 1,
+                rows[i - 1][j - 1] + (a[j - 1] === b[i - 1] ? 0 : 1)
+            );
+        }
+    }
+
+    const distance = rows[b.length][a.length];
+    return 1 - (distance / Math.max(a.length, b.length, 1));
+};
+
+const findSimilarDealer = (name, dealers, excludedId = null) => {
+    const normalizedName = normalizeDealerName(name);
+    if (normalizedName.length < 3) return null;
+
+    let closest = null;
+    let closestSimilarity = 0;
+
+    for (const dealer of dealers) {
+        if (excludedId && Number(dealer.id) === Number(excludedId)) continue;
+
+        const existingName = normalizeDealerName(dealer.dealer_name);
+        if (!existingName) continue;
+
+        const similarity = dealerNameSimilarity(normalizedName, existingName);
+        const shorterLength = Math.min(normalizedName.length, existingName.length);
+        const containsMatch = shorterLength >= 5
+            && (normalizedName.includes(existingName) || existingName.includes(normalizedName));
+        const isMatch = similarity >= (shorterLength >= 10 ? 0.82 : 0.88) || containsMatch;
+
+        if (isMatch && similarity > closestSimilarity) {
+            closest = dealer;
+            closestSimilarity = similarity;
+        }
+    }
+
+    return closest;
+};
+
 const DealerList = () => {
     const [dealers, setDealers] = useState([]);
     const [places, setPlaces] = useState([]);
@@ -63,12 +120,19 @@ const DealerList = () => {
     const [modalMode, setModalMode] = useState('add');
     const [selectedDealer, setSelectedDealer] = useState(null);
     const [submitting, setSubmitting] = useState(false);
+    const [duplicateDealer, setDuplicateDealer] = useState(null);
+    const duplicateToastTimeout = useRef(null);
     const [formData, setFormData] = useState({
         place_id: '', district: '', dealer_name: '', gst_no: '',
         contact_no_1: '', contact_no_2: '', sales_area: '', sales_officer_no: ''
     });
 
     useEffect(() => { loadData(); }, []);
+    useEffect(() => {
+        return () => {
+            if (duplicateToastTimeout.current) clearTimeout(duplicateToastTimeout.current);
+        };
+    }, []);
 
     // Deduplicate places by to_place name (keep first occurrence)
     const uniquePlaces = React.useMemo(() => {
@@ -99,6 +163,7 @@ const DealerList = () => {
             setLoading(true);
             let successCount = 0;
             let errors = [];
+            const dealerNames = [...dealers];
 
             for (const row of importedData) {
                 const placeName = row['Place'] || row['place'] || row['place_name'];
@@ -122,9 +187,16 @@ const DealerList = () => {
 
                 if (!mappedData.dealer_name) continue;
 
+                const duplicate = findSimilarDealer(mappedData.dealer_name, dealerNames);
+                if (duplicate) {
+                    errors.push(`${mappedData.dealer_name} (Duplicate of ${duplicate.dealer_name})`);
+                    continue;
+                }
+
                 try {
                     await dealerAPI.create(mappedData);
                     successCount++;
+                    dealerNames.push({ dealer_name: mappedData.dealer_name });
                 } catch (err) {
                     errors.push(mappedData.dealer_name);
                 }
@@ -157,6 +229,8 @@ const DealerList = () => {
     const handleOpenModal = (mode, dealer = null) => {
         setModalMode(mode);
         setSelectedDealer(dealer);
+        setDuplicateDealer(null);
+        setError('');
         if (dealer) {
             setFormData({
                 place_id: dealer.place_id.toString(),
@@ -184,8 +258,36 @@ const DealerList = () => {
         });
     };
 
+    const handleDealerNameChange = (value) => {
+        setFormData(prev => ({ ...prev, dealer_name: value }));
+
+        if (modalMode === 'view') return;
+
+        const match = findSimilarDealer(
+            value,
+            dealers,
+            modalMode === 'edit' ? selectedDealer?.id : null
+        );
+        setDuplicateDealer(match);
+
+        if (duplicateToastTimeout.current) clearTimeout(duplicateToastTimeout.current);
+        if (match) {
+            duplicateToastTimeout.current = setTimeout(() => setDuplicateDealer(null), 5000);
+        }
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
+        const match = findSimilarDealer(
+            formData.dealer_name,
+            dealers,
+            modalMode === 'edit' ? selectedDealer?.id : null
+        );
+        if (match) {
+            setDuplicateDealer(match);
+            setError(`Duplicate Dealer Name: "${match.dealer_name}" already exists.`);
+            return;
+        }
         try {
             setSubmitting(true);
             let res;
@@ -233,6 +335,14 @@ const DealerList = () => {
 
     return (
         <div className="space-y-6">
+            {duplicateDealer && (
+                <div
+                    role="alert"
+                    className="fixed right-6 top-6 z-[100] max-w-sm rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 shadow-lg"
+                >
+                    Duplicate Identifier: similar dealer name "{duplicateDealer.dealer_name}" already exists.
+                </div>
+            )}
             <Card className="border-none shadow-md">
                 <CardHeader className="flex flex-row items-center justify-between pb-6 border-b border-slate-100">
                     <div className="space-y-1">
@@ -427,10 +537,16 @@ const DealerList = () => {
                                 id="dealer_name"
                                 value={formData.dealer_name}
                                 disabled={modalMode === 'view'}
-                                onChange={e => setFormData({ ...formData, dealer_name: e.target.value })}
+                                onChange={e => handleDealerNameChange(e.target.value)}
                                 placeholder="Corporate or Individual name"
                                 required
+                                className={duplicateDealer ? 'border-red-400 focus-visible:ring-red-400' : ''}
                             />
+                            {duplicateDealer && modalMode !== 'view' && (
+                                <p className="text-xs font-medium text-red-600">
+                                    Similar name found: {duplicateDealer.dealer_name}
+                                </p>
+                            )}
                         </div>
 
                         <div className="grid grid-cols-2 gap-4">
@@ -508,7 +624,7 @@ const DealerList = () => {
                                     </Button>
                                     <Button
                                         type="submit"
-                                        disabled={submitting}
+                                        disabled={submitting || Boolean(duplicateDealer)}
                                         className={cn(
                                             "min-w-[120px]",
                                             modalMode === 'edit' ? "bg-amber-600 hover:bg-amber-700 shadow-amber-100" : "bg-emerald-600 hover:bg-emerald-700 shadow-emerald-100"

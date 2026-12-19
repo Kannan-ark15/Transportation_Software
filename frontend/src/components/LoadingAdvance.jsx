@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import LoadingAdvanceTable from './LoadingAdvanceTable';
 import { Loader2 } from 'lucide-react';
 import { normalizeStringFields } from '../utils/textNormalization';
-const emptyInvoice = { invoice_number: '', place_id: '', to_place: '', dealer_name: '', kt_freight: '', rcl_freight: '', unloading_rate: '', quantity: '' };
+const emptyInvoice = { invoice_number: '', place_id: '', to_place: '', dealer_name: '', product_sub_type: '', kt_freight: '', rcl_freight: '', unloading_rate: '', quantity: '' };
 const emptyForm = { vehicle_registration_number: '', vehicle_type: '', vehicle_sub_type: '', vehicle_body_type: '', owner_name: '', owner_type: '', product_name: '', invoice_date: '', invoices: [emptyInvoice], driver_bata: '', unloading: '', tarpaulin: '', city_tax: '', maintenance: '', pump_name: '', fuel_litre: '', fuel_rate: '', driver_name: '', driver_loading_advance: '', tds: '' };
 const getLastEditedDriverName = (drivers = []) => {
     if (!Array.isArray(drivers) || drivers.length === 0) return '';
@@ -98,6 +98,7 @@ const LoadingAdvance = () => {
             return true;
         });
     };
+    const productSubTypes = products.find(product => product.product_name === form.product_name)?.product_sub_types || [];
     const dealerOptions = (placeId) => {
         if (!placeId) return [];
         const selectedPlace = placesById.get(String(placeId));
@@ -172,7 +173,7 @@ const LoadingAdvance = () => {
         }));
     };
     const updateInvoice = (idx, patch) => setForm(f => ({ ...f, invoices: f.invoices.map((inv, i) => i === idx ? { ...inv, ...patch } : inv) }));
-    const addInvoice = () => setForm(f => ({ ...f, invoices: [...f.invoices, emptyInvoice] }));
+    const addInvoice = () => setForm(f => ({ ...f, invoices: [...f.invoices, { ...emptyInvoice }] }));
     const removeInvoice = (idx) => setForm(f => ({ ...f, invoices: f.invoices.filter((_, i) => i !== idx) }));
     const onProductChange = (val) => setForm(f => ({ ...f, product_name: val, invoices: [emptyInvoice], unloading: '', driver_bata: '', tarpaulin: '', city_tax: '', maintenance: '' }));
     const onPlaceChange = async (idx, placeId) => { const place = places.find(p => String(p.id) === String(placeId)); updateInvoice(idx, { place_id: placeId, to_place: place?.to_place || '', dealer_name: '', unloading_rate: '' }); try { const res = await placeAPI.getById(placeId); const cards = res.success ? (res.data.rate_cards || []) : []; const vt = form.vehicle_type, vst = form.vehicle_sub_type, vbt = form.vehicle_body_type; const match = cards.find(rc => rc.vehicle_type === vt && rc.vehicle_sub_type === vst && rc.vehicle_body_type === vbt) || cards[0]; if (match) { updateInvoice(idx, { kt_freight: match.kt_freight ?? '', rcl_freight: match.rcl_freight ?? '', unloading_rate: match.unloading ?? '' }); setForm(f => ({ ...f, driver_bata: match.driver_bata ?? f.driver_bata, tarpaulin: String(vbt || '').toLowerCase().includes('container') ? 0 : (match.tarpaulin ?? f.tarpaulin), city_tax: match.city_tax ?? f.city_tax, maintenance: match.maintenance ?? f.maintenance, driver_loading_advance: f.driver_loading_advance || match.advance || '' })); } } catch { } };
@@ -290,6 +291,7 @@ const LoadingAdvance = () => {
                                                     <div className="grid grid-cols-2 gap-2">
                                                         <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Invoice Number</Label><Input className={inputClassName} value={inv.invoice_number} onChange={e => updateInvoice(idx, { invoice_number: e.target.value })} /></div>
                                                         <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>To Place</Label><Select value={inv.place_id} onValueChange={(v) => onPlaceChange(idx, v)}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select place" /></SelectTrigger><SelectContent>{placeOptions(form.product_name).map(p => <SelectItem key={p.id} value={String(p.id)}>{p.to_place}</SelectItem>)}</SelectContent></Select></div>
+                                                        <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Product Sub Type</Label><Select value={inv.product_sub_type} onValueChange={value => updateInvoice(idx, { product_sub_type: value })} disabled={!productSubTypes.length}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder={productSubTypes.length ? 'Select sub-type (optional)' : 'No sub-types available'} /></SelectTrigger><SelectContent>{productSubTypes.map(subType => <SelectItem key={subType} value={subType}>{subType}</SelectItem>)}</SelectContent></Select></div>
                                                         <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Dealer Name</Label><Select value={inv.dealer_name} onValueChange={v => updateInvoice(idx, { dealer_name: v })}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select dealer" /></SelectTrigger><SelectContent>{dealerOptions(inv.place_id).map(d => <SelectItem key={d.id} value={d.dealer_name}>{d.dealer_name}</SelectItem>)}</SelectContent></Select></div>
                                                         <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Quantity</Label><Input className={inputClassName} type="number" step="0.001" value={inv.quantity} onChange={e => updateInvoice(idx, { quantity: e.target.value })} /></div>
                                                     </div>

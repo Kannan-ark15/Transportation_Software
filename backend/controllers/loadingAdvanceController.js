@@ -270,7 +270,7 @@ const getLoadingAdvanceInvoices = async (req, res, next) => {
     try {
         const { id } = req.params;
         const result = await pool.query(
-            `SELECT lai.id, lai.invoice_number, lai.to_place, lai.dealer_name, lai.kt_freight,
+            `SELECT lai.id, lai.invoice_number, lai.to_place, lai.dealer_name, lai.product_sub_type, lai.kt_freight,
                     lai.rcl_freight,
                     lai.quantity, lai.ifa_amount, la.invoice_date
              FROM loading_advance_invoices lai
@@ -406,6 +406,7 @@ const createLoadingAdvance = async (req, res, next) => {
             const to_place = inv.to_place;
             const place_id = inv.place_id;
             const dealer_name = inv.dealer_name;
+            const product_sub_type = String(inv.product_sub_type || '').trim() || null;
             const quantity = inv.quantity;
             const kt_freight = inv.kt_freight;
             const rcl_freight = inv.rcl_freight;
@@ -452,6 +453,7 @@ const createLoadingAdvance = async (req, res, next) => {
                 invoice_number,
                 to_place: resolvedToPlace,
                 dealer_name,
+                product_sub_type,
                 kt_freight: parsedKt || 0,
                 rcl_freight: Number.isFinite(parsedRcl) ? parsedRcl : (parsedKt || 0),
                 quantity: parsedQty || 0,
@@ -524,8 +526,8 @@ const createLoadingAdvance = async (req, res, next) => {
 
         const invoiceInsert = `
             INSERT INTO loading_advance_invoices
-            (loading_advance_id, invoice_number, to_place, dealer_name, kt_freight, rcl_freight, quantity, ifa_amount)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+            (loading_advance_id, invoice_number, to_place, dealer_name, product_sub_type, kt_freight, rcl_freight, quantity, ifa_amount)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
         `;
         for (const inv of invoiceRows) {
             await client.query(invoiceInsert, [
@@ -533,6 +535,7 @@ const createLoadingAdvance = async (req, res, next) => {
                 inv.invoice_number,
                 inv.to_place,
                 inv.dealer_name,
+                inv.product_sub_type,
                 inv.kt_freight,
                 inv.rcl_freight,
                 inv.quantity,

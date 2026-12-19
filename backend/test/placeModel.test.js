@@ -17,3 +17,4 @@ test('Place Master keeps an explicitly entered KT Freight unchanged', () => {
 
     assert.equal(normalized.kt_freight, 1198.5);
 });
+

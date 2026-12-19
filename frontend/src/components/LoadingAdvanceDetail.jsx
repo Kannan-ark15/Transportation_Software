@@ -200,6 +200,7 @@ const LoadingAdvanceDetail = () => {
                                         <TableHead className="h-9 px-3">Invoice Number</TableHead>
                                         <TableHead className="h-9 px-3">To Place</TableHead>
                                         <TableHead className="h-9 px-3">Dealer Name</TableHead>
+                                        <TableHead className="h-9 px-3">Product Sub Type</TableHead>
                                         <TableHead className="h-9 px-3 text-right">Quantity</TableHead>
                                         <TableHead className="h-9 px-3 text-right">IFA Amount</TableHead>
                                     </TableRow>
@@ -211,6 +212,7 @@ const LoadingAdvanceDetail = () => {
                                             <TableCell className="px-3 py-2 text-sm font-medium">{inv.invoice_number}</TableCell>
                                             <TableCell className="px-3 py-2 text-sm">{inv.to_place}</TableCell>
                                             <TableCell className="px-3 py-2 text-sm">{inv.dealer_name}</TableCell>
+                                            <TableCell className="px-3 py-2 text-sm">{inv.product_sub_type || '-'}</TableCell>
                                             <TableCell className="px-3 py-2 text-right text-sm">{Number(inv.quantity || 0).toFixed(3)}</TableCell>
                                             <TableCell className="px-3 py-2 text-right text-sm font-semibold">₹{Number(inv.ifa_amount || 0).toFixed(2)}</TableCell>
                                         </TableRow>

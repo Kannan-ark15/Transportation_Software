@@ -174,6 +174,7 @@ CREATE TABLE IF NOT EXISTS loading_advance_invoices (
     invoice_number VARCHAR(50) NOT NULL,
     to_place VARCHAR(255) NOT NULL,
     dealer_name VARCHAR(255) NOT NULL,
+    product_sub_type VARCHAR(255),
     kt_freight DECIMAL(10, 2) NOT NULL,
     rcl_freight DECIMAL(10, 2),
     quantity DECIMAL(10, 3) NOT NULL,
