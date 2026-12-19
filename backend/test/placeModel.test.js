@@ -17,3 +17,17 @@ test('Place Master keeps an explicitly entered KT Freight unchanged', () => {
 
     assert.equal(normalized.kt_freight, 1198.5);
 });
+
+test('Place Master preserves tarpaulin for Open Body while retaining legacy Open Container support', () => {
+    const openBody = PlaceModel.normalizeRateCard({
+        vehicle_body_type: 'Open Body',
+        tarpaulin: '125'
+    });
+    const legacyOpenContainer = PlaceModel.normalizeRateCard({
+        vehicle_body_type: 'Open Container',
+        tarpaulin: '75'
+    });
+
+    assert.equal(openBody.tarpaulin, 125);
+    assert.equal(legacyOpenContainer.tarpaulin, 75);
+});

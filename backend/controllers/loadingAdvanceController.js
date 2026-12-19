@@ -159,8 +159,8 @@ const upsertPlaceRateCardFromTransaction = async (client, rateCardData) => {
     const parsedUnloading = Number(unloading) || 0;
     const parsedCityTax = Number(city_tax) || 0;
     const parsedMaintenance = Number(maintenance) || 0;
-    const isOpenContainer = String(vehicle_body_type || '').trim().toLowerCase() === 'open container';
-    const parsedTarpaulin = isOpenContainer ? (Number(tarpaulin) || 0) : null;
+    const isTarpaulinApplicable = ['open body', 'open container'].includes(String(vehicle_body_type || '').trim().toLowerCase());
+    const parsedTarpaulin = isTarpaulinApplicable ? (Number(tarpaulin) || 0) : null;
 
     const existingRateCard = await findPlaceRateCard(
         client,

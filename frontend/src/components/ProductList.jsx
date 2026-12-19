@@ -58,7 +58,7 @@ const ProductList = () => {
     const [modalOpen, setModalOpen] = useState(false);
     const [modalMode, setModalMode] = useState('add'); // 'add', 'edit', 'view'
     const [selectedProduct, setSelectedProduct] = useState(null);
-    const [formData, setFormData] = useState({ product_name: '', measuring_unit: 'Tons', clotted_price: '' });
+    const [formData, setFormData] = useState({ product_name: '', product_sub_type: '', measuring_unit: 'Tons', clotted_price: '' });
     const [submitting, setSubmitting] = useState(false);
     const allowedUnits = ['Tons', 'Nos'];
 
@@ -91,6 +91,7 @@ const ProductList = () => {
                 const rawUnit = row['Measuring Unit'] || row['measuring_unit'] || 'Tons';
                 const mappedData = {
                     product_name: row['Product Name'] || row['product_name'],
+                    product_sub_type: row['Product Sub-type'] || row['product_sub_type'] || '',
                     measuring_unit: allowedUnits.includes(rawUnit) ? rawUnit : 'Tons',
                     clotted_price: row['Clotted Price'] || row['clotted_price'] || 0
                 };
@@ -122,6 +123,7 @@ const ProductList = () => {
 
     const exportColumns = [
         { header: 'Product Name', dataKey: 'product_name' },
+        { header: 'Product Sub-type', dataKey: 'product_sub_type' },
         { header: 'Measuring Unit', dataKey: 'measuring_unit' },
         { header: 'Clotted Price', dataKey: 'clotted_price' },
     ];
@@ -132,9 +134,14 @@ const ProductList = () => {
         setSelectedProduct(product);
         if (product) {
             const mu = allowedUnits.includes(product.measuring_unit) ? product.measuring_unit : 'Tons';
-            setFormData({ product_name: product.product_name, measuring_unit: mu, clotted_price: product.clotted_price ?? '' });
+            setFormData({
+                product_name: product.product_name,
+                product_sub_type: product.product_sub_type || '',
+                measuring_unit: mu,
+                clotted_price: product.clotted_price ?? ''
+            });
         } else {
-            setFormData({ product_name: '', measuring_unit: 'Tons', clotted_price: '' });
+            setFormData({ product_name: '', product_sub_type: '', measuring_unit: 'Tons', clotted_price: '' });
         }
         setModalOpen(true);
     };
@@ -254,6 +261,7 @@ const ProductList = () => {
                                         <TableRow>
                                             <TableHead className="w-[80px] font-bold text-slate-700">S.No</TableHead>
                                             <TableHead className="font-bold text-slate-700">Product Name</TableHead>
+                                            <TableHead className="font-bold text-slate-700">Product Sub-type</TableHead>
                                             <TableHead className="font-bold text-slate-700">Measuring Unit</TableHead>
                                             <TableHead className="font-bold text-slate-700">Clotted Price</TableHead>
                                             <TableHead className="text-right font-bold text-slate-700">Actions</TableHead>
@@ -268,6 +276,7 @@ const ProductList = () => {
                                                 <TableCell>
                                                     <div className="font-semibold text-slate-900">{p.product_name}</div>
                                                 </TableCell>
+                                                <TableCell>{p.product_sub_type || '-'}</TableCell>
                                                 <TableCell>
                                                     <Badge variant="secondary" className="bg-slate-100 text-slate-700 border-none font-medium">
                                                         {p.measuring_unit}
@@ -342,6 +351,17 @@ const ProductList = () => {
                                 onChange={e => setFormData({ ...formData, product_name: e.target.value })}
                                 placeholder="Enter product name"
                                 required
+                            />
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="product_sub_type">Product Sub-type</Label>
+                            <Input
+                                id="product_sub_type"
+                                value={formData.product_sub_type}
+                                disabled={modalMode === 'view'}
+                                onChange={e => setFormData({ ...formData, product_sub_type: e.target.value })}
+                                placeholder="Enter product sub-type (optional)"
                             />
                         </div>
 

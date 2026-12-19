@@ -1,0 +1,6 @@
+BEGIN;
+
+ALTER TABLE IF EXISTS products
+    ADD COLUMN IF NOT EXISTS product_sub_type VARCHAR(255);
+
+COMMIT;

@@ -73,16 +73,29 @@ const RateCardList = () => {
     const [formErrors, setFormErrors] = useState({});
 
     // Dependent Options Data (Mirrored from VehicleList.jsx)
-    const vehicleTypes = ['LCV', 'HCV'];
+    const vehicleTypes = ['SCV', 'LCV', 'HCV', 'Bulker'];
     const subTypesMap = {
+        'SCV': ['6 WHEELER'],
         'LCV': ['6 WHEELER'],
-        'HCV': ['14 WHEELER', '16 WHEELER', '22 WHEELER']
+        'HCV': ['14 WHEELER', '16 WHEELER', '22 WHEELER'],
+        'Bulker': ['14 WHEELER', '16 WHEELER']
     };
     const bodyTypesMap = {
-        '6 WHEELER': ['Open Container', 'Container'],
-        '14 WHEELER': ['Open Container', 'Container', 'Bulker'],
-        '16 WHEELER': ['Open Container', 'Container', 'Bulker'],
-        '22 WHEELER': ['Trailer', 'Container']
+        'SCV': {
+            '6 WHEELER': ['Open Body', 'Container']
+        },
+        'LCV': {
+            '6 WHEELER': ['Open Body', 'Container']
+        },
+        'HCV': {
+            '14 WHEELER': ['Open Body', 'Container'],
+            '16 WHEELER': ['Open Body', 'Container'],
+            '22 WHEELER': ['Open Body', 'Container', 'Trailer']
+        },
+        'Bulker': {
+            '14 WHEELER': ['Bulker'],
+            '16 WHEELER': ['Bulker']
+        }
     };
 
     useEffect(() => { loadRateCards(); }, []);
@@ -424,7 +437,7 @@ const RateCardList = () => {
                                             <SelectValue placeholder="Select Body Type" />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            {(bodyTypesMap[formData.vehicle_sub_type] || []).map(bt => <SelectItem key={bt} value={bt}>{bt}</SelectItem>)}
+                                            {((bodyTypesMap[formData.vehicle_type] || {})[formData.vehicle_sub_type] || []).map(bt => <SelectItem key={bt} value={bt}>{bt}</SelectItem>)}
                                         </SelectContent>
                                     </Select>
                                 </div>

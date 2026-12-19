@@ -73,21 +73,34 @@ const PlaceList = () => {
     const [rateChartNotice, setRateChartNotice] = useState('');
     const rateChartNoticeTimeout = useRef(null);
 
-    const vehicleTypes = ['LCV', 'HCV'];
+    const vehicleTypes = ['SCV', 'LCV', 'HCV', 'Bulker'];
     const subTypesMap = {
+        'SCV': ['6 WHEELER'],
         'LCV': ['6 WHEELER'],
-        'HCV': ['14 WHEELER', '16 WHEELER', '22 WHEELER']
+        'HCV': ['14 WHEELER', '16 WHEELER', '22 WHEELER'],
+        'Bulker': ['14 WHEELER', '16 WHEELER']
     };
     const bodyTypesMap = {
-        '6 WHEELER': ['Open Container', 'Container'],
-        '14 WHEELER': ['Open Container', 'Container', 'Bulker'],
-        '16 WHEELER': ['Open Container', 'Container', 'Bulker'],
-        '22 WHEELER': ['Trailer', 'Container']
+        'SCV': {
+            '6 WHEELER': ['Open Body', 'Container']
+        },
+        'LCV': {
+            '6 WHEELER': ['Open Body', 'Container']
+        },
+        'HCV': {
+            '14 WHEELER': ['Open Body', 'Container'],
+            '16 WHEELER': ['Open Body', 'Container'],
+            '22 WHEELER': ['Open Body', 'Container', 'Trailer']
+        },
+        'Bulker': {
+            '14 WHEELER': ['Bulker'],
+            '16 WHEELER': ['Bulker']
+        }
     };
 
     const rateTypeOptions = vehicleTypes.flatMap((vehicleType) =>
         (subTypesMap[vehicleType] || []).flatMap((subType) =>
-            (bodyTypesMap[subType] || []).map((bodyType) => ({
+            ((bodyTypesMap[vehicleType] || {})[subType] || []).map((bodyType) => ({
                 value: `${vehicleType}|${subType}|${bodyType}`,
                 label: `${vehicleType} - ${subType} - ${bodyType}`,
                 vehicle_type: vehicleType,
@@ -278,7 +291,7 @@ const PlaceList = () => {
     const handleRateTypeChange = (index, value) => {
         const selected = rateTypeOptions.find(option => option.value === value);
         if (!selected) return;
-        const isOpenContainer = String(selected.vehicle_body_type || '').toLowerCase() === 'open container';
+        const isTarpaulinApplicable = ['open body', 'open container'].includes(String(selected.vehicle_body_type || '').trim().toLowerCase());
         setRateChartRows(prev => prev.map((row, i) => (
             i === index
                 ? {
@@ -286,7 +299,7 @@ const PlaceList = () => {
                     vehicle_type: selected.vehicle_type,
                     vehicle_sub_type: selected.vehicle_sub_type,
                     vehicle_body_type: selected.vehicle_body_type,
-                    tarpaulin: isOpenContainer ? row.tarpaulin : ''
+                    tarpaulin: isTarpaulinApplicable ? row.tarpaulin : ''
                 }
                 : row
         )));
@@ -296,8 +309,8 @@ const PlaceList = () => {
         setRateChartRows(prev => prev.map((row, i) => {
             if (i !== index) return row;
             if (field === 'tarpaulin') {
-                const isOpenContainer = String(row.vehicle_body_type || '').toLowerCase() === 'open container';
-                if (!isOpenContainer) return { ...row, tarpaulin: '' };
+                const isTarpaulinApplicable = ['open body', 'open container'].includes(String(row.vehicle_body_type || '').trim().toLowerCase());
+                if (!isTarpaulinApplicable) return { ...row, tarpaulin: '' };
             }
             const updated = { ...row, [field]: value };
             if (field === 'rcl_freight') {
@@ -340,11 +353,10 @@ const PlaceList = () => {
                 const kt = row.kt_freight !== '' && row.kt_freight !== null && row.kt_freight !== undefined
                     ? row.kt_freight
                     : (Number.isFinite(rcl) ? Math.floor(rcl).toString() : '');
-                const isOpenContainer = String(row.vehicle_body_type || '').toLowerCase() === 'open container';
                 return {
                     ...row,
                     kt_freight: kt,
-                    tarpaulin: isOpenContainer ? row.tarpaulin : null
+                    tarpaulin: ['open body', 'open container'].includes(String(row.vehicle_body_type || '').trim().toLowerCase()) ? row.tarpaulin : null
                 };
             });
 
@@ -826,15 +838,15 @@ const PlaceList = () => {
                                                         </td>
                                                         <td className="px-3 py-2">
                                                             {(() => {
-                                                                const isOpenContainer = String(row.vehicle_body_type || '').toLowerCase() === 'open container';
+                                                                const isTarpaulinApplicable = ['open body', 'open container'].includes(String(row.vehicle_body_type || '').trim().toLowerCase());
                                                                 return (
                                                             <Input
                                                                 type="number"
                                                                 value={row.tarpaulin}
-                                                                disabled={modalMode === 'view' || !isOpenContainer}
+                                                                disabled={modalMode === 'view' || !isTarpaulinApplicable}
                                                                 onChange={(e) => handleRateRowChange(index, 'tarpaulin', e.target.value)}
                                                                 className="h-9 text-xs"
-                                                                placeholder={isOpenContainer ? "Enter tarpaulin" : "Not applicable"}
+                                                                placeholder={isTarpaulinApplicable ? "Enter tarpaulin" : "Not applicable"}
                                                             />
                                                                 );
                                                             })()}
