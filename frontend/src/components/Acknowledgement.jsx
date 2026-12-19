@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { acknowledgementAPI, driverAPI, loadingAdvanceAPI, pumpAPI, productAPI } from '../services/api';
+import { acknowledgementAPI, loadingAdvanceAPI, pumpAPI, productAPI } from '../services/api';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -24,15 +24,23 @@ const formatDecimal = (value, decimals = 2) => value === null || value === undef
     : Number(value).toFixed(decimals);
 
 const emptyRunMetrics = { last_odometer: '', current_odometer: '' };
+const emptyAcknowledgementExpenses = {
+    tarpaulin: '0',
+    city_tax: '0',
+    maintenance: '0',
+    parking_charges: '0',
+    expenditure_1: '0',
+    expenditure_2: '0',
+    expenditure_3: '0',
+    clotted_deduction: '0'
+};
 
 const Acknowledgement = () => {
-    const [loading, setLoading] = useState(true), [advances, setAdvances] = useState([]), [pumps, setPumps] = useState([]), [drivers, setDrivers] = useState([]), [products, setProducts] = useState([]);
+    const [loading, setLoading] = useState(true), [advances, setAdvances] = useState([]), [pumps, setPumps] = useState([]), [products, setProducts] = useState([]);
     const [voucherId, setVoucherId] = useState(''), [voucherInfo, setVoucherInfo] = useState(null), [invoices, setInvoices] = useState([]);
     const [runMetrics, setRunMetrics] = useState(emptyRunMetrics);
     const [ownFuelDetails, setOwnFuelDetails] = useState({ pump_name: '', fuel_litre: '', fuel_rate: '' });
-    const [ownDriverId, setOwnDriverId] = useState('');
-    const [ownDriverLoadingAdvance, setOwnDriverLoadingAdvance] = useState('');
-    const [ownTds, setOwnTds] = useState('0');
+    const [acknowledgementExpenses, setAcknowledgementExpenses] = useState(emptyAcknowledgementExpenses);
     const [modalOpen, setModalOpen] = useState(false), [modalMode, setModalMode] = useState('add'), [editingAckId, setEditingAckId] = useState(null);
     const [detailLoading, setDetailLoading] = useState(false), [submitting, setSubmitting] = useState(false), [error, setError] = useState(''), [loadError, setLoadError] = useState(''), [success, setSuccess] = useState(''), [refreshKey, setRefreshKey] = useState(0);
 
@@ -44,8 +52,6 @@ const Acknowledgement = () => {
                 if (advancesRes.success) setAdvances(advancesRes.data);
                 const pumpsRes = await pumpAPI.getAll();
                 if (pumpsRes.success) setPumps(pumpsRes.data);
-                const driversRes = await driverAPI.getAll();
-                if (driversRes.success) setDrivers(driversRes.data.filter(driver => driver.driver_status));
                 const productsRes = await productAPI.getAll();
                 if (productsRes.success) setProducts(productsRes.data);
             } catch (err) {
@@ -75,10 +81,6 @@ const Acknowledgement = () => {
     const fuelAmount = isOwnVehicle
         ? fuelLitre * fuelRate
         : Number(voucherInfo?.fuel_amount);
-    const ownDriverAdvance = Number(ownDriverLoadingAdvance) || 0;
-    const ownTdsAmount = Number(ownTds) || 0;
-    const ownCommissionAmount = Number(((totalIfa * (Number(voucherInfo?.commission_pct) || 0)) / 100).toFixed(2));
-    const ownTripBalance = totalIfa - (ownCommissionAmount + ownDriverAdvance + fuelAmount + ownTdsAmount);
     const driverBata = Number(voucherInfo?.driver_bata);
     const clottedPrice = useMemo(() => {
         const productName = String(voucherInfo?.product_name || '').trim().toLowerCase();
@@ -111,9 +113,7 @@ const Acknowledgement = () => {
         setInvoices([]);
         setRunMetrics(emptyRunMetrics);
         setOwnFuelDetails({ pump_name: '', fuel_litre: '', fuel_rate: '' });
-        setOwnDriverId('');
-        setOwnDriverLoadingAdvance('');
-        setOwnTds('0');
+        setAcknowledgementExpenses(emptyAcknowledgementExpenses);
         setModalMode('add');
         setEditingAckId(null);
         setError('');
@@ -137,9 +137,16 @@ const Acknowledgement = () => {
             fuel_litre: detail.fuel_litre ?? '',
             fuel_rate: detail.fuel_rate ?? ''
         });
-        setOwnDriverId(detail.driver_id ? String(detail.driver_id) : '');
-        setOwnDriverLoadingAdvance(detail.driver_loading_advance ?? '');
-        setOwnTds(detail.tds ?? '0');
+        setAcknowledgementExpenses({
+            tarpaulin: String(detail.tarpaulin ?? '0'),
+            city_tax: String(detail.city_tax ?? '0'),
+            maintenance: String(detail.maintenance ?? '0'),
+            parking_charges: String(detail.parking_charges ?? '0'),
+            expenditure_1: String(detail.expenditure_1 ?? '0'),
+            expenditure_2: String(detail.expenditure_2 ?? '0'),
+            expenditure_3: String(detail.expenditure_3 ?? '0'),
+            clotted_deduction: String(detail.clotted_deduction ?? '0')
+        });
         setInvoices((detail.invoices || []).map(inv => ({
             ...inv,
             acknowledgement_date: toDateInput(inv.acknowledgement_date),
@@ -166,6 +173,9 @@ const Acknowledgement = () => {
     };
 
     const updateInvoice = (idx, patch) => setInvoices(list => list.map((inv, i) => i === idx ? { ...inv, ...patch } : inv));
+    const updateAcknowledgementExpense = (field, value) => {
+        setAcknowledgementExpenses(current => ({ ...current, [field]: value }));
+    };
     const setStatus = (idx, status) => {
         const ifa = Number(invoices[idx]?.ifa_amount || 0);
         const returned_amount = status === 'Acknowledged' ? ifa : 0;
@@ -188,13 +198,16 @@ const Acknowledgement = () => {
             fuel_litre: Number(v?.fuel_litre) > 0 ? v.fuel_litre : '',
             fuel_rate: Number(v?.fuel_rate) > 0 ? v.fuel_rate : ''
         });
-        const existingDriver = drivers.find(driver => (
-            String(driver.id) === String(v?.driver_id)
-            || String(driver.driver_name || '').trim().toLowerCase() === String(v?.driver_name || '').trim().toLowerCase()
-        ));
-        setOwnDriverId(existingDriver ? String(existingDriver.id) : '');
-        setOwnDriverLoadingAdvance(Number(v?.driver_loading_advance) > 0 ? String(v.driver_loading_advance) : '');
-        setOwnTds(v?.tds ?? '0');
+        setAcknowledgementExpenses({
+            tarpaulin: String(v?.tarpaulin ?? '0'),
+            city_tax: String(v?.city_tax ?? '0'),
+            maintenance: String(v?.maintenance ?? '0'),
+            parking_charges: '0',
+            expenditure_1: '0',
+            expenditure_2: '0',
+            expenditure_3: '0',
+            clotted_deduction: '0'
+        });
         if (!id) return setInvoices([]);
         try {
             const res = await loadingAdvanceAPI.getInvoices(id);
@@ -243,15 +256,20 @@ const Acknowledgement = () => {
         if (parsedLastOdometer < 0 || parsedCurrentOdometer < 0) return 'Odometer values cannot be negative';
         if (parsedCurrentOdometer < parsedLastOdometer) return 'Current Odometer must be greater than or equal to Last Odometer';
         if (!Number.isFinite(idealMileage) || idealMileage <= 0) return 'Selected vehicle must have an Ideal Mileage greater than 0';
+        for (const [field, value] of Object.entries(acknowledgementExpenses)) {
+            if (isBlank(value)) continue;
+            const amount = Number(value);
+            if (!Number.isFinite(amount)) return `${field.replace(/_/g, ' ')} must be a valid amount`;
+            if (field === 'clotted_deduction' ? amount > 0 : amount < 0) {
+                return field === 'clotted_deduction'
+                    ? 'Clotted Deduction must be zero or a negative amount'
+                    : `${field.replace(/_/g, ' ')} cannot be negative`;
+            }
+        }
         if (isOwnVehicle && isBlank(ownFuelDetails.pump_name)) return 'Pump Name is required for own vehicles';
         if (!Number.isFinite(fuelLitre) || fuelLitre <= 0 || !Number.isFinite(fuelRate) || fuelRate <= 0 || !Number.isFinite(fuelAmount)) {
             return 'Voucher fuel litre, fuel price, and fuel amount are required for incentive calculations';
         }
-        if (isOwnVehicle && !ownDriverId) return 'Driver Name is required for own vehicles';
-        if (isOwnVehicle && (isBlank(ownDriverLoadingAdvance) || !Number.isFinite(ownDriverAdvance) || ownDriverAdvance < 0)) {
-            return 'Driver Loading Advance must be a valid non-negative amount';
-        }
-        if (isOwnVehicle && (!Number.isFinite(ownTdsAmount) || ownTdsAmount < 0)) return 'TDS must be a valid non-negative amount';
         if (!Number.isFinite(driverBata) || driverBata < 0) return 'Voucher Driver Bata must be a valid non-negative amount';
         if (!acknowledgementMetrics) return 'Unable to calculate acknowledgement incentive or pay cut';
         return '';
@@ -266,13 +284,11 @@ const Acknowledgement = () => {
                 loading_advance_id: voucherInfo.loading_advance_id || voucherInfo.id,
                 last_odometer: hasLastOdometer ? parsedLastOdometer : null,
                 current_odometer: hasCurrentOdometer ? parsedCurrentOdometer : null,
+                ...acknowledgementExpenses,
                 ...(isOwnVehicle ? {
                     pump_name: ownFuelDetails.pump_name,
                     fuel_litre: ownFuelDetails.fuel_litre,
-                    fuel_rate: ownFuelDetails.fuel_rate,
-                    driver_id: ownDriverId,
-                    driver_loading_advance: ownDriverLoadingAdvance,
-                    tds: isBlank(ownTds) ? 0 : ownTds
+                    fuel_rate: ownFuelDetails.fuel_rate
                 } : {}),
                 items: invoices.map(i => ({
                     loading_advance_invoice_id: i.loading_advance_invoice_id || i.id,
@@ -316,8 +332,50 @@ const Acknowledgement = () => {
                                 <div className="space-y-1"><Label>Invoice Date</Label><Input disabled value={voucherInfo?.invoice_date || ''} /></div>
                             </CardContent>
                         </Card>
+                        <Card className="border border-slate-100 shadow-none">
+                            <CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg">
+                                <CardTitle className="text-lg text-accent">Voucher Expenses & Deductions</CardTitle>
+                            </CardHeader>
+                            <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                <div className="space-y-1"><Label>Driver Bata</Label><Input disabled value={formatDecimal(voucherInfo?.driver_bata)} /></div>
+                                <div className="space-y-1"><Label>Unloading</Label><Input disabled value={formatDecimal(voucherInfo?.unloading)} /></div>
+                                {[
+                                    ['Tarpaulin', 'tarpaulin'],
+                                    ['City Tax', 'city_tax'],
+                                    ['Maintenance', 'maintenance'],
+                                    ['Parking Charges', 'parking_charges'],
+                                    ['Expenditure 1', 'expenditure_1'],
+                                    ['Expenditure 2', 'expenditure_2'],
+                                    ['Expenditure 3', 'expenditure_3']
+                                ].map(([label, field]) => (
+                                    <div key={field} className="space-y-1">
+                                        <Label>{label}</Label>
+                                        <Input
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            disabled={!voucherInfo}
+                                            value={acknowledgementExpenses[field]}
+                                            onChange={e => updateAcknowledgementExpense(field, e.target.value)}
+                                        />
+                                    </div>
+                                ))}
+                                <div className="space-y-1">
+                                    <Label>Clotted Deduction</Label>
+                                    <Input
+                                        type="number"
+                                        max="0"
+                                        step="0.01"
+                                        disabled={!voucherInfo}
+                                        value={acknowledgementExpenses.clotted_deduction}
+                                        onChange={e => updateAcknowledgementExpense('clotted_deduction', e.target.value)}
+                                    />
+                                    <p className="text-[10px] text-slate-500">Enter zero or a negative amount.</p>
+                                </div>
+                            </CardContent>
+                        </Card>
                         {isOwnVehicle && <Card className="border border-slate-100 shadow-none">
-                            <CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Fuel, Driver & Trip Financial Summary</CardTitle></CardHeader>
+                            <CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Fuel Details</CardTitle></CardHeader>
                             <CardContent className="space-y-3">
                                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Manual Entry</p>
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -330,20 +388,10 @@ const Acknowledgement = () => {
                                 </div>
                                 <div className="space-y-1"><Label className="required">Fuel Litre</Label><Input type="number" min="0" step="0.01" value={ownFuelDetails.fuel_litre} onChange={e => setOwnFuelDetails(details => ({ ...details, fuel_litre: e.target.value }))} /></div>
                                 <div className="space-y-1"><Label className="required">Fuel Rate</Label><Input type="number" min="0" step="0.01" value={ownFuelDetails.fuel_rate} onChange={e => setOwnFuelDetails(details => ({ ...details, fuel_rate: e.target.value }))} /></div>
-                                <div className="space-y-1">
-                                    <Label className="required">Driver Name</Label>
-                                    <Select value={ownDriverId} onValueChange={setOwnDriverId}>
-                                        <SelectTrigger><SelectValue placeholder="Select driver" /></SelectTrigger>
-                                        <SelectContent>{drivers.map(driver => <SelectItem key={driver.id} value={String(driver.id)}>{driver.driver_name}</SelectItem>)}</SelectContent>
-                                    </Select>
-                                </div>
-                                <div className="space-y-1"><Label className="required">Driver Loading Advance</Label><Input type="number" min="0" step="0.01" value={ownDriverLoadingAdvance} onChange={e => setOwnDriverLoadingAdvance(e.target.value)} /></div>
-                                <div className="space-y-1"><Label>TDS</Label><Input type="number" min="0" step="0.01" value={ownTds} onChange={e => setOwnTds(e.target.value)} /></div>
                                 </div>
                                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Loaded Details</p>
                                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 border-t pt-3">
                                     <div className="space-y-1"><Label>Fuel Amount</Label><Input disabled value={Number.isFinite(fuelAmount) ? fuelAmount.toFixed(2) : ''} /></div>
-                                    <div className="space-y-1"><Label>Trip Balance</Label><Input disabled value={ownTripBalance.toFixed(2)} /></div>
                                     <div className="space-y-1"><Label>Owner Type</Label><Input disabled value={voucherInfo?.owner_type || ''} /></div>
                                 </div>
                             </CardContent>

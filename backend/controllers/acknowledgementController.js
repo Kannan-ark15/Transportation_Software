@@ -16,6 +16,34 @@ const toDateOnly = (value) => {
     if (typeof value === 'string') return value.split('T')[0];
     return new Date(value).toISOString().split('T')[0];
 };
+const parseAcknowledgementExpenses = (input = {}, defaults = {}) => {
+    const fields = [
+        'tarpaulin',
+        'city_tax',
+        'maintenance',
+        'parking_charges',
+        'expenditure_1',
+        'expenditure_2',
+        'expenditure_3',
+        'clotted_deduction'
+    ];
+    const values = {};
+
+    for (const field of fields) {
+        const rawValue = input[field] ?? defaults[field] ?? 0;
+        const value = isBlank(rawValue) ? 0 : Number(rawValue);
+        const label = field.replace(/_/g, ' ');
+        if (!Number.isFinite(value)) return { error: `${label} must be a valid amount` };
+        if (field === 'clotted_deduction' ? value > 0 : value < 0) {
+            return { error: field === 'clotted_deduction'
+                ? 'Clotted Deduction must be zero or a negative amount'
+                : `${label} cannot be negative` };
+        }
+        values[field] = Number(value.toFixed(2));
+    }
+
+    return { values };
+};
 
 const parseRunMetrics = (source, last_odometer, current_odometer) => {
     const hasLastOdometer = !isBlank(last_odometer);
@@ -162,7 +190,7 @@ const resolveOwnVehicleSummary = async (client, source, input = {}) => {
         : Number(pumpRes.rows[0].rate);
     if (!Number.isFinite(fuelRate) || fuelRate <= 0) return { error: 'Fuel Rate must be greater than 0 for own vehicles' };
 
-    const driverIdValue = isBlank(input.driver_id) ? source.driver_id : input.driver_id;
+    const driverIdValue = source.driver_id;
     let driverRes;
     if (!isBlank(driverIdValue)) {
         const driverId = Number(driverIdValue);
@@ -172,7 +200,7 @@ const resolveOwnVehicleSummary = async (client, source, input = {}) => {
             [driverId]
         );
     } else {
-        const driverName = String(isBlank(input.driver_name) ? source.driver_name || '' : input.driver_name).trim();
+        const driverName = String(source.driver_name || '').trim();
         if (!driverName) return { error: 'Driver Name is required for own vehicles' };
         driverRes = await client.query(
             'SELECT id, driver_name FROM drivers WHERE driver_name = $1 AND driver_status = TRUE ORDER BY id',
@@ -182,16 +210,15 @@ const resolveOwnVehicleSummary = async (client, source, input = {}) => {
     }
     if (driverRes.rows.length === 0) return { error: 'Invalid active driver selection' };
 
-    const driverLoadingAdvanceValue = isBlank(input.driver_loading_advance)
-        ? source.driver_loading_advance
-        : input.driver_loading_advance;
-    const driverLoadingAdvance = Number(driverLoadingAdvanceValue);
+    if (isBlank(source.driver_loading_advance)) {
+        return { error: 'Driver Loading Advance must be entered in Loading Advance' };
+    }
+    const driverLoadingAdvance = Number(source.driver_loading_advance);
     if (!Number.isFinite(driverLoadingAdvance) || driverLoadingAdvance < 0) {
         return { error: 'Driver Loading Advance must be a valid non-negative amount' };
     }
 
-    const tdsValue = isBlank(input.tds) ? source.tds : input.tds;
-    const tds = isBlank(tdsValue) ? 0 : Number(tdsValue);
+    const tds = isBlank(source.tds) ? 0 : Number(source.tds);
     if (!Number.isFinite(tds) || tds < 0) return { error: 'TDS must be a valid non-negative amount' };
 
     const details = {
@@ -219,17 +246,15 @@ const loadAcknowledgementDetail = async (db, id) => {
                 a.mileage_difference, a.adjustment_type, a.incentive_for_driver,
                 a.salary_after_incentive, a.paycut, a.salary_after_paycut, a.net_adjustment,
                 a.previous_net_adjustment, a.incentive_difference, a.incentive_average_percentage,
+                a.tarpaulin, a.city_tax, a.maintenance, a.parking_charges,
+                a.expenditure_1, a.expenditure_2, a.expenditure_3, a.clotted_deduction,
                 a.created_at, a.updated_at, la.vehicle_registration_number, la.voucher_datetime,
                 la.invoice_date, la.owner_type, la.product_name,
                 COALESCE(a.pump_name, la.pump_name) AS pump_name,
                 COALESCE(a.fuel_litre, la.fuel_litre) AS fuel_litre,
                 COALESCE(a.fuel_rate, la.fuel_rate) AS fuel_rate,
                 COALESCE(a.fuel_amount, la.fuel_amount) AS fuel_amount,
-                COALESCE(a.driver_id, la.driver_id) AS driver_id,
-                COALESCE(a.driver_name, la.driver_name) AS driver_name,
-                COALESCE(a.driver_loading_advance, la.driver_loading_advance) AS driver_loading_advance,
-                COALESCE(a.tds, la.tds) AS tds,
-                la.driver_bata
+                la.driver_bata, la.unloading
          FROM acknowledgements a
          JOIN loading_advances la ON la.id = a.loading_advance_id
          LEFT JOIN vehicles v ON v.vehicle_no = la.vehicle_registration_number
@@ -350,7 +375,7 @@ const getAllAcknowledgements = async (req, res, next) => {
         const result = await pool.query(
             `SELECT a.id, a.loading_advance_id, a.voucher_number, a.voucher_status, a.voucher_pending_amount,
                     a.last_odometer, a.current_odometer, a.run_kms, a.mileage, a.created_at,
-                    la.vehicle_registration_number, la.voucher_datetime,
+                    la.vehicle_registration_number, la.voucher_datetime, la.invoice_date,
                     COALESCE(
                         (
                             SELECT string_agg(ai.invoice_number, ', ' ORDER BY ai.invoice_number)
@@ -382,7 +407,9 @@ const createAcknowledgement = async (req, res, next) => {
     try {
         const {
             loading_advance_id, items = [], last_odometer, current_odometer,
-            pump_name, fuel_litre, fuel_rate, driver_id, driver_loading_advance, tds
+            pump_name, fuel_litre, fuel_rate,
+            tarpaulin, city_tax, maintenance, parking_charges,
+            expenditure_1, expenditure_2, expenditure_3, clotted_deduction
         } = req.body;
         if (!loading_advance_id) return res.status(400).json({ success: false, message: 'loading_advance_id is required' });
 
@@ -390,21 +417,22 @@ const createAcknowledgement = async (req, res, next) => {
             `SELECT la.id, la.voucher_number, la.vehicle_registration_number, la.voucher_datetime,
                     la.owner_type, la.pump_name, la.fuel_litre, la.fuel_rate, la.fuel_amount,
                     la.driver_name, la.driver_id, la.driver_loading_advance, la.tds,
-                    la.driver_bata, v.ideal_mileage
+                    la.driver_bata, la.unloading, la.tarpaulin, la.city_tax, la.maintenance, v.ideal_mileage
              FROM loading_advances la
              LEFT JOIN vehicles v ON v.vehicle_no = la.vehicle_registration_number
              WHERE la.id = $1`,
             [loading_advance_id]
         );
         if (laRes.rows.length === 0) return res.status(400).json({ success: false, message: 'Invalid voucher selection' });
+        const expenses = parseAcknowledgementExpenses({
+            tarpaulin, city_tax, maintenance, parking_charges,
+            expenditure_1, expenditure_2, expenditure_3, clotted_deduction
+        }, laRes.rows[0]);
+        if (expenses.error) return res.status(400).json({ success: false, message: expenses.error });
         const exists = await client.query('SELECT 1 FROM acknowledgements WHERE loading_advance_id = $1', [loading_advance_id]);
         if (exists.rows.length) return res.status(400).json({ success: false, message: 'Acknowledgement already exists for this voucher' });
-        if (String(laRes.rows[0].owner_type || '').trim().toLowerCase() === 'own' && isBlank(driver_loading_advance)) {
-            return res.status(400).json({ success: false, message: 'Driver Loading Advance is required for own vehicles' });
-        }
-
         const vehicleSummary = await resolveOwnVehicleSummary(client, laRes.rows[0], {
-            pump_name, fuel_litre, fuel_rate, driver_id, driver_loading_advance, tds
+            pump_name, fuel_litre, fuel_rate
         });
         if (vehicleSummary.error) return res.status(400).json({ success: false, message: vehicleSummary.error });
 
@@ -424,8 +452,9 @@ const createAcknowledgement = async (req, res, next) => {
                  run_kms, mileage, ideal_mileage, mileage_difference, adjustment_type, incentive_for_driver,
                  salary_after_incentive, paycut, salary_after_paycut, net_adjustment, previous_net_adjustment,
                  incentive_difference, incentive_average_percentage, pump_name, fuel_litre, fuel_rate, fuel_amount,
-                 driver_name, driver_id, driver_loading_advance, tds)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27) RETURNING *`,
+                 tarpaulin, city_tax, maintenance,
+                 parking_charges, expenditure_1, expenditure_2, expenditure_3, clotted_deduction)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31) RETURNING *`,
             [
                 loading_advance_id,
                 laRes.rows[0].voucher_number,
@@ -450,10 +479,14 @@ const createAcknowledgement = async (req, res, next) => {
                 vehicleSummary.details.fuel_litre,
                 vehicleSummary.details.fuel_rate,
                 vehicleSummary.details.fuel_amount,
-                vehicleSummary.details.driver_name,
-                vehicleSummary.details.driver_id,
-                vehicleSummary.details.driver_loading_advance,
-                vehicleSummary.details.tds
+                expenses.values.tarpaulin,
+                expenses.values.city_tax,
+                expenses.values.maintenance,
+                expenses.values.parking_charges,
+                expenses.values.expenditure_1,
+                expenses.values.expenditure_2,
+                expenses.values.expenditure_3,
+                expenses.values.clotted_deduction
             ]
         );
         const ackId = ackRes.rows[0].id;
@@ -481,7 +514,9 @@ const updateAcknowledgement = async (req, res, next) => {
         const id = Number(req.params.id);
         const {
             items = [], last_odometer, current_odometer, loading_advance_id,
-            pump_name, fuel_litre, fuel_rate, driver_id, driver_loading_advance, tds
+            pump_name, fuel_litre, fuel_rate,
+            tarpaulin, city_tax, maintenance, parking_charges,
+            expenditure_1, expenditure_2, expenditure_3, clotted_deduction
         } = req.body;
         if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ success: false, message: 'Invalid acknowledgement id' });
 
@@ -491,7 +526,9 @@ const updateAcknowledgement = async (req, res, next) => {
                     la.fuel_rate AS loading_fuel_rate, la.fuel_amount AS loading_fuel_amount,
                     la.driver_name AS loading_driver_name, la.driver_id AS loading_driver_id,
                     la.driver_loading_advance AS loading_driver_loading_advance, la.tds AS loading_tds,
-                    la.driver_bata, v.ideal_mileage
+                    la.driver_bata, la.unloading,
+                    la.tarpaulin AS loading_tarpaulin, la.city_tax AS loading_city_tax,
+                    la.maintenance AS loading_maintenance, v.ideal_mileage
              FROM acknowledgements a
              JOIN loading_advances la ON la.id = a.loading_advance_id
              LEFT JOIN vehicles v ON v.vehicle_no = la.vehicle_registration_number
@@ -500,16 +537,30 @@ const updateAcknowledgement = async (req, res, next) => {
         );
         if (ackRes.rows.length === 0) return res.status(404).json({ success: false, message: 'Acknowledgement not found' });
         const acknowledgement = ackRes.rows[0];
+        const expenses = parseAcknowledgementExpenses({
+            tarpaulin, city_tax, maintenance, parking_charges,
+            expenditure_1, expenditure_2, expenditure_3, clotted_deduction
+        }, {
+            tarpaulin: acknowledgement.tarpaulin ?? acknowledgement.loading_tarpaulin,
+            city_tax: acknowledgement.city_tax ?? acknowledgement.loading_city_tax,
+            maintenance: acknowledgement.maintenance ?? acknowledgement.loading_maintenance,
+            parking_charges: acknowledgement.parking_charges,
+            expenditure_1: acknowledgement.expenditure_1,
+            expenditure_2: acknowledgement.expenditure_2,
+            expenditure_3: acknowledgement.expenditure_3,
+            clotted_deduction: acknowledgement.clotted_deduction
+        });
+        if (expenses.error) return res.status(400).json({ success: false, message: expenses.error });
         const source = {
             ...acknowledgement,
             pump_name: acknowledgement.pump_name ?? acknowledgement.loading_pump_name,
             fuel_litre: acknowledgement.fuel_litre ?? acknowledgement.loading_fuel_litre,
             fuel_rate: acknowledgement.fuel_rate ?? acknowledgement.loading_fuel_rate,
             fuel_amount: acknowledgement.fuel_amount ?? acknowledgement.loading_fuel_amount,
-            driver_name: acknowledgement.driver_name ?? acknowledgement.loading_driver_name,
-            driver_id: acknowledgement.driver_id ?? acknowledgement.loading_driver_id,
-            driver_loading_advance: acknowledgement.driver_loading_advance ?? acknowledgement.loading_driver_loading_advance,
-            tds: acknowledgement.tds ?? acknowledgement.loading_tds
+            driver_name: acknowledgement.loading_driver_name,
+            driver_id: acknowledgement.loading_driver_id,
+            driver_loading_advance: acknowledgement.loading_driver_loading_advance,
+            tds: acknowledgement.loading_tds
         };
 
         if (loading_advance_id && Number(loading_advance_id) !== Number(acknowledgement.loading_advance_id)) {
@@ -520,7 +571,7 @@ const updateAcknowledgement = async (req, res, next) => {
         }
 
         const vehicleSummary = await resolveOwnVehicleSummary(client, source, {
-            pump_name, fuel_litre, fuel_rate, driver_id, driver_loading_advance, tds
+            pump_name, fuel_litre, fuel_rate
         });
         if (vehicleSummary.error) return res.status(400).json({ success: false, message: vehicleSummary.error });
 
@@ -563,10 +614,14 @@ const updateAcknowledgement = async (req, res, next) => {
                  fuel_litre = $20,
                  fuel_rate = $21,
                  fuel_amount = $22,
-                 driver_name = $23,
-                 driver_id = $24,
-                 driver_loading_advance = $25,
-                 tds = $26,
+                 tarpaulin = $23,
+                 city_tax = $24,
+                 maintenance = $25,
+                 parking_charges = $26,
+                 expenditure_1 = $27,
+                 expenditure_2 = $28,
+                 expenditure_3 = $29,
+                 clotted_deduction = $30,
                  updated_at = CURRENT_TIMESTAMP
              WHERE id = $1
              RETURNING *`,
@@ -593,10 +648,14 @@ const updateAcknowledgement = async (req, res, next) => {
                 vehicleSummary.details.fuel_litre,
                 vehicleSummary.details.fuel_rate,
                 vehicleSummary.details.fuel_amount,
-                vehicleSummary.details.driver_name,
-                vehicleSummary.details.driver_id,
-                vehicleSummary.details.driver_loading_advance,
-                vehicleSummary.details.tds
+                expenses.values.tarpaulin,
+                expenses.values.city_tax,
+                expenses.values.maintenance,
+                expenses.values.parking_charges,
+                expenses.values.expenditure_1,
+                expenses.values.expenditure_2,
+                expenses.values.expenditure_3,
+                expenses.values.clotted_deduction
             ]
         );
 

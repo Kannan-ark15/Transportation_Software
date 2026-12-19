@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { vehicleAPI, productAPI, placeAPI, dealerAPI, pumpAPI, driverAPI, loadingAdvanceAPI } from '../services/api';
+import { vehicleAPI, productAPI, placeAPI, dealerAPI, pumpAPI, driverAPI, loadingAdvanceAPI, acknowledgementAPI } from '../services/api';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,7 +10,7 @@ import LoadingAdvanceTable from './LoadingAdvanceTable';
 import { Loader2 } from 'lucide-react';
 import { normalizeStringFields } from '../utils/textNormalization';
 const emptyInvoice = { invoice_number: '', place_id: '', to_place: '', dealer_name: '', product_sub_type: '', kt_freight: '', rcl_freight: '', unloading_rate: '', quantity: '' };
-const emptyForm = { vehicle_registration_number: '', vehicle_type: '', vehicle_sub_type: '', vehicle_body_type: '', owner_name: '', owner_type: '', product_name: '', invoice_date: '', invoices: [emptyInvoice], driver_bata: '', unloading: '', tarpaulin: '', city_tax: '', maintenance: '', pump_name: '', fuel_litre: '', fuel_rate: '', driver_name: '', driver_loading_advance: '', tds: '' };
+const emptyForm = { vehicle_registration_number: '', vehicle_type: '', vehicle_sub_type: '', vehicle_body_type: '', owner_name: '', owner_type: '', product_name: '', invoice_date: '', invoices: [emptyInvoice], driver_bata: '', unloading: '', tarpaulin: '', city_tax: '', maintenance: '', pump_name: '', fuel_litre: '', fuel_rate: '', driver_name: '', driver_loading_advance: '', tds: '0' };
 const getLastEditedDriverName = (drivers = []) => {
     if (!Array.isArray(drivers) || drivers.length === 0) return '';
     const sorted = [...drivers].sort((a, b) => {
@@ -61,9 +61,37 @@ const isVehicleEligibleForLoadingAdvance = (vehicle) => (
     && isDateAfterToday(vehicle.insurance_expiry_date)
 );
 
+const normalizeVehicleNumber = (value) => String(value || '').trim().toUpperCase();
+const formatInvoiceDate = (value) => {
+    const dateParts = String(value || '').slice(0, 10).split('-').map(Number);
+    if (dateParts.length !== 3 || dateParts.some(part => !Number.isFinite(part))) return '-';
+    const [year, month, day] = dateParts;
+    return new Date(year, month - 1, day).toLocaleDateString();
+};
+
 const LoadingAdvance = () => {
     const [vehicles, setVehicles] = useState([]), [products, setProducts] = useState([]), [places, setPlaces] = useState([]), [dealers, setDealers] = useState([]), [pumps, setPumps] = useState([]), [drivers, setDrivers] = useState([]), [form, setForm] = useState(emptyForm), [loading, setLoading] = useState(true), [submitting, setSubmitting] = useState(false), [error, setError] = useState(''), [success, setSuccess] = useState(''), [lastSaved, setLastSaved] = useState(null), [voucherDisplay, setVoucherDisplay] = useState('Loading...'), [now] = useState(() => new Date().toLocaleString()), [modalOpen, setModalOpen] = useState(false), [refreshKey, setRefreshKey] = useState(0);
-    const eligibleVehicles = useMemo(() => vehicles.filter(isVehicleEligibleForLoadingAdvance), [vehicles]);
+    const [acknowledgements, setAcknowledgements] = useState([]);
+    const pendingVehicleNumbers = useMemo(() => new Set(
+        acknowledgements
+            .filter(ack => String(ack.voucher_status || '').trim().toLowerCase() === 'pending')
+            .map(ack => normalizeVehicleNumber(ack.vehicle_registration_number))
+            .filter(Boolean)
+    ), [acknowledgements]);
+    const eligibleVehicles = useMemo(() => vehicles
+        .filter(isVehicleEligibleForLoadingAdvance)
+        .filter(vehicle => !pendingVehicleNumbers.has(normalizeVehicleNumber(vehicle.vehicle_no))),
+    [vehicles, pendingVehicleNumbers]);
+    const selectedVehicleReadyTrips = useMemo(() => {
+        const vehicleNumber = normalizeVehicleNumber(form.vehicle_registration_number);
+        if (!vehicleNumber) return [];
+        return acknowledgements
+            .filter(ack => (
+                normalizeVehicleNumber(ack.vehicle_registration_number) === vehicleNumber
+                && String(ack.voucher_status || '').trim().toLowerCase() === 'ready for settlement'
+            ))
+            .sort((a, b) => new Date(b.invoice_date || b.created_at) - new Date(a.invoice_date || a.created_at));
+    }, [acknowledgements, form.vehicle_registration_number]);
     const loginPrefix = (() => { try { return JSON.parse(localStorage.getItem('auth_user') || '{}')?.login_prefix; } catch { return undefined; } })();
     const isHofLogin = String(loginPrefix || '').trim().toUpperCase() === 'HOF';
     const isContainer = String(form.vehicle_body_type || '').toLowerCase().includes('container');
@@ -120,18 +148,34 @@ const LoadingAdvance = () => {
         return options;
     };
     const fetchNextVoucher = async () => { if (!loginPrefix) return setVoucherDisplay('Auto generated'); try { const res = await loadingAdvanceAPI.getNextVoucher(loginPrefix); setVoucherDisplay(res.success ? res.data.voucher_number : 'Auto generated'); } catch { setVoucherDisplay('Auto generated'); } };
+    const openLoadingAdvanceForm = async () => {
+        setError('');
+        try {
+            const res = await acknowledgementAPI.getAll();
+            if (!res.success) {
+                setError('Failed to refresh acknowledgement status');
+                return;
+            }
+            setAcknowledgements(res.data || []);
+            setModalOpen(true);
+        } catch (err) {
+            setError(err.response?.data?.message || 'Failed to refresh acknowledgement status');
+        }
+    };
     useEffect(() => {
         const load = async () => {
             try {
                 setLoading(true);
-                const [vRes, pRes, plRes, dRes, puRes, drRes] = await Promise.all([
+                const [vRes, pRes, plRes, dRes, puRes, drRes, ackRes] = await Promise.all([
                     vehicleAPI.getAll(),
                     productAPI.getAll(),
                     placeAPI.getAll(),
                     dealerAPI.getAll(),
                     pumpAPI.getAll(),
-                    driverAPI.getAll()
+                    driverAPI.getAll(),
+                    acknowledgementAPI.getAll()
                 ]);
+                if (!ackRes.success) throw new Error('Failed to load acknowledgement status');
                 if (vRes.success) {
                     setVehicles((vRes.data || []).map((vehicle) => normalizeStringFields(vehicle, ['owner_name', 'owner_type', 'own_dedicated'])));
                 }
@@ -140,14 +184,16 @@ const LoadingAdvance = () => {
                 if (dRes.success) setDealers(dRes.data);
                 if (puRes.success) setPumps(puRes.data);
                 if (drRes.success) {
-                    setDrivers(drRes.data);
-                    const lastEditedDriver = getLastEditedDriverName(drRes.data);
+                    const activeDrivers = drRes.data.filter(driver => driver.driver_status);
+                    setDrivers(activeDrivers);
+                    const lastEditedDriver = getLastEditedDriverName(activeDrivers);
                     if (lastEditedDriver) {
                         setForm((f) => ({ ...f, driver_name: f.driver_name || lastEditedDriver }));
                     }
                 }
-            } catch {
-                setError('Failed to load masters');
+                setAcknowledgements(ackRes.data || []);
+            } catch (err) {
+                setError(err.response?.data?.message || err.message || 'Failed to load masters');
             } finally {
                 setLoading(false);
             }
@@ -192,11 +238,14 @@ const LoadingAdvance = () => {
             || isEmpty(normalizedForm.product_name)
             || isEmpty(normalizedForm.invoice_date)
             || isEmpty(normalizedForm.driver_bata);
+        if (pendingVehicleNumbers.has(normalizeVehicleNumber(normalizedForm.vehicle_registration_number))) {
+            return setError('This vehicle has a pending acknowledgement and cannot be used for Loading Advance');
+        }
         const fuelRequired = !isDedicated && !isOwn
             && (isEmpty(normalizedForm.pump_name) || isEmpty(normalizedForm.fuel_litre) || isEmpty(normalizedForm.fuel_rate));
-        const advanceRequired = !isDedicated && !isOwn && isEmpty(normalizedForm.driver_loading_advance);
+        const advanceRequired = !isDedicated && isEmpty(normalizedForm.driver_loading_advance);
         if (baseRequired || fuelRequired || advanceRequired) return setError('Please fill all mandatory fields');
-        if (!isCommissioned && !isOwn && isEmpty(normalizedForm.driver_name)) return setError('Driver name is required');
+        if (!isCommissioned && isEmpty(normalizedForm.driver_name)) return setError('Driver name is required');
         if (normalizedForm.invoices.some(i => isEmpty(i.invoice_number) || isEmpty(i.to_place) || isEmpty(i.dealer_name) || isEmpty(i.quantity) || isEmpty(i.kt_freight) || isEmpty(i.unloading_rate))) {
             return setError('Please fill all invoice fields');
         }
@@ -236,8 +285,9 @@ const LoadingAdvance = () => {
     return (
         <div className="space-y-6">
             <div className="flex justify-end">
-                <Button onClick={() => setModalOpen(true)} className="bg-blue-600 hover:bg-blue-700">Add Loading Balance</Button>
+                <Button onClick={openLoadingAdvanceForm} className="bg-blue-600 hover:bg-blue-700">Add Loading Balance</Button>
             </div>
+            {!modalOpen && error && <div role="alert" className="p-3 bg-red-50 text-red-600 rounded-md text-sm">{error}</div>}
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
                 <DialogContent className="min-w-0 w-[96vw] max-w-[1480px] max-h-[92vh] overflow-x-hidden overflow-y-auto p-3">
                     <DialogHeader>
@@ -258,7 +308,7 @@ const LoadingAdvance = () => {
                                     </div>
                                     <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
                                         <div className={fieldWrapClassName}>
-                                            <Label className={`${fieldLabelClassName} ${!isCommissioned && !isOwn ? 'required' : ''}`}>Driver Name</Label>
+                                            <Label className={`${fieldLabelClassName} ${!isCommissioned ? 'required' : ''}`}>Driver Name</Label>
                                             {isDedicated ? (
                                                 <Input className={inputClassName} placeholder="Type driver name" value={form.driver_name} onChange={e => setForm(f => ({ ...f, driver_name: e.target.value }))} />
                                             ) : (
@@ -267,6 +317,35 @@ const LoadingAdvance = () => {
                                         </div>
                                         <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Vehicle Registration Number</Label><Select value={form.vehicle_registration_number} onValueChange={onVehicleChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select vehicle" /></SelectTrigger><SelectContent>{eligibleVehicles.map(v => <SelectItem key={v.id} value={v.vehicle_no}>{v.vehicle_no}</SelectItem>)}</SelectContent></Select></div>
                                         <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Product Name</Label><Select value={form.product_name} onValueChange={onProductChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select product" /></SelectTrigger><SelectContent>{products.map(p => <SelectItem key={p.id} value={p.product_name}>{p.product_name}</SelectItem>)}</SelectContent></Select></div>
+                                        {form.vehicle_registration_number && (
+                                            <div className="space-y-2 rounded-md border border-blue-100 bg-blue-50/50 p-2.5 md:col-span-3">
+                                                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-600">Ready for Settlement Trips</p>
+                                                {selectedVehicleReadyTrips.length === 0 ? (
+                                                    <p className="text-xs text-slate-500">No ready-for-settlement trips found for this vehicle.</p>
+                                                ) : (
+                                                    <div className="overflow-x-auto">
+                                                        <table className="w-full text-xs">
+                                                            <thead>
+                                                                <tr className="text-left text-slate-500">
+                                                                    <th className="px-2 py-1 font-medium">Voucher Number</th>
+                                                                    <th className="px-2 py-1 font-medium">Invoice Date</th>
+                                                                    <th className="px-2 py-1 text-right font-medium">Mileage</th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody>
+                                                                {selectedVehicleReadyTrips.map(trip => (
+                                                                    <tr key={trip.id} className="border-t border-blue-100 text-slate-700">
+                                                                        <td className="px-2 py-1.5">{trip.voucher_number}</td>
+                                                                        <td className="px-2 py-1.5">{formatInvoiceDate(trip.invoice_date)}</td>
+                                                                        <td className="px-2 py-1.5 text-right">{trip.mileage ?? '-'}</td>
+                                                                    </tr>
+                                                                ))}
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
                                     <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
                                         <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Invoice Date</Label><Input className={inputClassName} type="date" value={form.invoice_date} onChange={e => setForm(f => ({ ...f, invoice_date: e.target.value }))} /></div>
@@ -346,6 +425,36 @@ const LoadingAdvance = () => {
                                 </CardContent>
                             </Card>
 
+                            {isOwn && <Card className="border border-slate-100 shadow-none">
+                                <CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg">
+                                    <CardTitle className="text-sm text-accent">Driver & Tax Details</CardTitle>
+                                </CardHeader>
+                                <CardContent className="grid grid-cols-1 gap-2 p-3 md:grid-cols-2">
+                                    <div className={fieldWrapClassName}>
+                                        <Label className={`${fieldLabelClassName} required`}>Driver Loading Advance</Label>
+                                        <Input
+                                            className={inputClassName}
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            value={form.driver_loading_advance}
+                                            onChange={e => setForm(f => ({ ...f, driver_loading_advance: e.target.value }))}
+                                        />
+                                    </div>
+                                    <div className={fieldWrapClassName}>
+                                        <Label className={fieldLabelClassName}>TDS</Label>
+                                        <Input
+                                            className={inputClassName}
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            value={form.tds}
+                                            onChange={e => setForm(f => ({ ...f, tds: e.target.value }))}
+                                        />
+                                    </div>
+                                </CardContent>
+                            </Card>}
+
                             {!isOwn && <Card className="border border-slate-100 shadow-none">
                                 <CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg">
                                     <CardTitle className="text-sm text-accent">Fuel, Driver & Trip Financial Summary</CardTitle>
@@ -358,8 +467,8 @@ const LoadingAdvance = () => {
                                                 <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${!isDedicated ? 'required' : ''}`}>Pump Name</Label><Select value={form.pump_name} onValueChange={onPumpChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select pump" /></SelectTrigger><SelectContent>{pumps.map(p => <SelectItem key={p.id} value={p.pump_name}>{p.pump_name}</SelectItem>)}</SelectContent></Select></div>
                                                 <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${!isDedicated ? 'required' : ''}`}>Fuel Litre</Label><Input className={inputClassName} type="number" step="0.01" value={form.fuel_litre} onChange={e => setForm(f => ({ ...f, fuel_litre: e.target.value }))} /></div>
                                                 <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${!isDedicated ? 'required' : ''}`}>Fuel Rate</Label><Input className={inputClassName} type="number" step="0.01" value={form.fuel_rate} onChange={e => setForm(f => ({ ...f, fuel_rate: e.target.value }))} /></div>
-                                                <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${isDedicated ? '' : 'required'}`}>Driver Loading Advance</Label><Input className={inputClassName} type="number" step="0.01" disabled value={form.driver_loading_advance} /></div>
-                                                <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>TDS</Label><Input className={inputClassName} type="number" step="0.01" value={form.tds} onChange={e => setForm(f => ({ ...f, tds: e.target.value }))} /></div>
+                                                <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} ${isDedicated ? '' : 'required'}`}>Driver Loading Advance</Label><Input className={inputClassName} type="number" min="0" step="0.01" disabled value={form.driver_loading_advance} /></div>
+                                                <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>TDS</Label><Input className={inputClassName} type="number" min="0" step="0.01" value={form.tds} onChange={e => setForm(f => ({ ...f, tds: e.target.value }))} /></div>
                                             </div>
                                         </div>
                                         <div className={sectionPaneClassName}>

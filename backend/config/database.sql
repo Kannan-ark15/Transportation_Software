@@ -230,6 +230,14 @@ CREATE TABLE IF NOT EXISTS acknowledgements (
     driver_id INTEGER REFERENCES drivers(id) ON DELETE RESTRICT,
     driver_loading_advance DECIMAL(12, 2),
     tds DECIMAL(12, 2),
+    tarpaulin DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    city_tax DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    maintenance DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    parking_charges DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    expenditure_1 DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    expenditure_2 DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    expenditure_3 DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    clotted_deduction DECIMAL(12, 2) NOT NULL DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );

@@ -130,8 +130,8 @@ const fetchDedicatedVehicleGroupInfo = async (client, anchorLoadingAdvanceId, ex
 
 const fetchOwnVehicleGroupInfo = async (client, anchorLoadingAdvanceId, excludePaymentId = null) => {
     const anchorRes = await client.query(
-        `SELECT la.id, COALESCE(a.driver_id, la.driver_id) AS driver_id,
-                COALESCE(a.driver_name, la.driver_name) AS driver_name,
+        `SELECT la.id, la.driver_id AS driver_id,
+                la.driver_name AS driver_name,
                 la.vehicle_registration_number
          FROM loading_advances la
          LEFT JOIN acknowledgements a ON a.loading_advance_id = la.id
@@ -158,7 +158,7 @@ const fetchOwnVehicleGroupInfo = async (client, anchorLoadingAdvanceId, excludeP
             la.vehicle_registration_number AS vehicle_number,
             v.id AS vehicle_id,
             (
-                COALESCE(a.driver_loading_advance, la.driver_loading_advance, 0)
+                COALESCE(la.driver_loading_advance, 0)
                 - COALESCE(la.driver_bata, 0)
                 - COALESCE(la.unloading, 0)
                 - COALESCE(la.tarpaulin, 0)
@@ -172,8 +172,8 @@ const fetchOwnVehicleGroupInfo = async (client, anchorLoadingAdvanceId, excludeP
            AND LOWER(TRIM(COALESCE(la.owner_type, ''))) = 'own'
            AND la.vehicle_registration_number = $2
            AND (
-                COALESCE(a.driver_id, la.driver_id) = $3
-                OR (COALESCE(a.driver_id, la.driver_id) IS NULL AND COALESCE(a.driver_name, la.driver_name) = $4)
+                la.driver_id = $3
+                OR (la.driver_id IS NULL AND la.driver_name = $4)
            )
            AND NOT EXISTS (
                SELECT 1
@@ -512,7 +512,7 @@ const PAYMENT_SELECT = `
     LEFT JOIN (
         SELECT
             cp.id AS payment_id,
-            MAX(COALESCE(a.driver_name, la.driver_name)) AS driver_name,
+            MAX(la.driver_name) AS driver_name,
             MAX(la.owner_name) AS owner_name,
             COALESCE(string_agg(DISTINCT la.vehicle_registration_number, ', ' ORDER BY la.vehicle_registration_number), '') AS vehicle_numbers
         FROM cashbook_payments cp
@@ -568,7 +568,7 @@ const getCashbookMeta = async (req, res, next) => {
                         la.vehicle_registration_number AS vehicle_number,
                         v.id AS vehicle_id,
                         (
-                            COALESCE(a.driver_loading_advance, la.driver_loading_advance, 0)
+                            COALESCE(la.driver_loading_advance, 0)
                             - COALESCE(la.driver_bata, 0)
                             - COALESCE(la.unloading, 0)
                             - COALESCE(la.tarpaulin, 0)
@@ -579,10 +579,10 @@ const getCashbookMeta = async (req, res, next) => {
                     FROM acknowledgements a
                     JOIN loading_advances la ON la.id = a.loading_advance_id
                     JOIN drivers d ON (
-                        d.id = COALESCE(a.driver_id, la.driver_id)
+                        d.id = la.driver_id
                         OR (
-                            COALESCE(a.driver_id, la.driver_id) IS NULL
-                            AND d.driver_name = COALESCE(a.driver_name, la.driver_name)
+                            la.driver_id IS NULL
+                            AND d.driver_name = la.driver_name
                         )
                     )
                     JOIN vehicles v ON v.vehicle_no = la.vehicle_registration_number
