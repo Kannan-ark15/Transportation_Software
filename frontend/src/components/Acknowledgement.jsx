@@ -423,6 +423,13 @@ const Acknowledgement = () => {
                                 </div>
                             </CardContent>
                         </Card>
+                        <Card className="border border-slate-100 shadow-none"><CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Fuel Metrics</CardTitle></CardHeader>
+                            <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div className="space-y-1"><Label>Fuel Litres</Label><Input disabled value={Number.isFinite(fuelLitre) ? fuelLitre.toFixed(3) : ''} /></div>
+                                <div className="space-y-1"><Label>Fuel Rate</Label><Input disabled value={Number.isFinite(fuelRate) ? fuelRate.toFixed(2) : ''} /></div>
+                                <div className="space-y-1"><Label>Fuel Amount</Label><Input disabled value={Number.isFinite(fuelAmount) ? fuelAmount.toFixed(2) : ''} /></div>
+                            </CardContent>
+                        </Card>
                         <Card className="border border-slate-100 shadow-none"><CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Run Metrics</CardTitle></CardHeader>
                             <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                 <div className="space-y-1"><Label>Last Odometer</Label><Input type="number" step="0.001" value={runMetrics.last_odometer} onChange={e => setRunMetrics(m => ({ ...m, last_odometer: e.target.value }))} /></div>
@@ -431,13 +438,6 @@ const Acknowledgement = () => {
                                 <div className="space-y-1"><Label>Mileage</Label><Input disabled value={mileage === null ? '' : mileage.toFixed(3)} /></div>
                                 <div className="space-y-1"><Label>Ideal Mileage</Label><Input disabled value={Number.isFinite(idealMileage) ? idealMileage.toFixed(3) : ''} /></div>
                                 <div className="space-y-1"><Label>Mileage Difference</Label><Input disabled className={acknowledgementMetrics?.mileageDifference > 0 ? 'font-semibold text-emerald-600' : acknowledgementMetrics?.mileageDifference < 0 ? 'font-semibold text-red-600' : ''} value={acknowledgementMetrics ? formatDecimal(acknowledgementMetrics.mileageDifference, 3) : ''} /></div>
-                            </CardContent>
-                        </Card>
-                        <Card className="border border-slate-100 shadow-none"><CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Fuel Metrics</CardTitle></CardHeader>
-                            <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <div className="space-y-1"><Label>Fuel Litres</Label><Input disabled value={Number.isFinite(fuelLitre) ? fuelLitre.toFixed(3) : ''} /></div>
-                                <div className="space-y-1"><Label>Fuel Rate</Label><Input disabled value={Number.isFinite(fuelRate) ? fuelRate.toFixed(2) : ''} /></div>
-                                <div className="space-y-1"><Label>Fuel Amount</Label><Input disabled value={Number.isFinite(fuelAmount) ? fuelAmount.toFixed(2) : ''} /></div>
                             </CardContent>
                         </Card>
                         <Card className="border border-slate-100 shadow-none"><CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Incentive / Pay Cut</CardTitle></CardHeader>

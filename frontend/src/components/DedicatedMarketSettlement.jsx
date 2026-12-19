@@ -23,6 +23,7 @@ const DedicatedMarketSettlement = () => {
     const [error, setError] = useState('');
     const [successMsg, setSuccessMsg] = useState('');
     const [search, setSearch] = useState('');
+    const [voucherDateRange, setVoucherDateRange] = useState({ from: '', to: '' });
     const [confirmationOpen, setConfirmationOpen] = useState(false);
 
     const [form, setForm] = useState({
@@ -47,10 +48,14 @@ const DedicatedMarketSettlement = () => {
     );
 
     const filteredReadyVouchers = useMemo(
-        () => form.vehicle_number
-            ? readyVouchers.filter(v => v.vehicle_number === form.vehicle_number)
-            : readyVouchers,
-        [readyVouchers, form.vehicle_number]
+        () => readyVouchers.filter(v => {
+            if (form.vehicle_number && v.vehicle_number !== form.vehicle_number) return false;
+            const voucherDate = String(v.voucher_date || '').slice(0, 10);
+            if (voucherDateRange.from && voucherDate < voucherDateRange.from) return false;
+            if (voucherDateRange.to && voucherDate > voucherDateRange.to) return false;
+            return true;
+        }),
+        [readyVouchers, form.vehicle_number, voucherDateRange.from, voucherDateRange.to]
     );
 
     const selectedVouchers = useMemo(
@@ -177,6 +182,12 @@ const DedicatedMarketSettlement = () => {
         const normalizedVehicleNumber = vehicleNumber === ALL_VEHICLES ? '' : vehicleNumber;
         setForm(prev => ({ ...prev, vehicle_number: normalizedVehicleNumber }));
         if (form.owner_id) await loadReadyVouchers(form.owner_id, normalizedVehicleNumber || null);
+    };
+
+    const onVoucherDateChange = (field, value) => {
+        setVoucherDateRange(prev => ({ ...prev, [field]: value }));
+        setSelectedVoucherIds([]);
+        setCommissionTouched(false);
     };
 
     const toggleVoucherSelection = (ackId) => {
@@ -348,6 +359,14 @@ const DedicatedMarketSettlement = () => {
                                         {vehicleOptions.map(v => <SelectItem key={v} value={v}>{v}</SelectItem>)}
                                     </SelectContent>
                                 </Select>
+                            </div>
+                            <div className="space-y-1">
+                                <Label>From Date</Label>
+                                <Input type="date" value={voucherDateRange.from} onChange={e => onVoucherDateChange('from', e.target.value)} disabled={!form.owner_id} />
+                            </div>
+                            <div className="space-y-1">
+                                <Label>To Date</Label>
+                                <Input type="date" value={voucherDateRange.to} onChange={e => onVoucherDateChange('to', e.target.value)} disabled={!form.owner_id} />
                             </div>
                         </div>
 

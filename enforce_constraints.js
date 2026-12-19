@@ -60,9 +60,9 @@ const runMigration = async () => {
             'ALTER TABLE IF EXISTS dealers ALTER COLUMN gst_no DROP NOT NULL',
             'ALTER TABLE IF EXISTS dealers ALTER COLUMN contact_no_1 DROP NOT NULL',
             'ALTER TABLE IF EXISTS dealers ALTER COLUMN sales_officer_no DROP NOT NULL',
-            'UPDATE rate_cards SET tarpaulin = NULL WHERE LOWER(COALESCE(vehicle_body_type, \'\')) <> \'open container\'',
+            'UPDATE rate_cards SET tarpaulin = NULL WHERE LOWER(COALESCE(vehicle_body_type, \'\')) NOT IN (\'open body\', \'open container\')',
             'ALTER TABLE IF EXISTS rate_cards DROP CONSTRAINT IF EXISTS rate_cards_tarpaulin_open_container_check',
-            'ALTER TABLE IF EXISTS rate_cards ADD CONSTRAINT rate_cards_tarpaulin_open_container_check CHECK (LOWER(COALESCE(vehicle_body_type, \'\')) = \'open container\' OR tarpaulin IS NULL)'
+            'ALTER TABLE IF EXISTS rate_cards ADD CONSTRAINT rate_cards_tarpaulin_open_container_check CHECK (LOWER(COALESCE(vehicle_body_type, \'\')) IN (\'open body\', \'open container\') OR tarpaulin IS NULL)'
         ];
 
         for (const query of queries) {

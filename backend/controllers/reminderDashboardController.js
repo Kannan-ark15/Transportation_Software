@@ -225,7 +225,6 @@ const getReminderDashboard = async (req, res, next) => {
                 LEFT JOIN loading_advances la ON la.id = a.loading_advance_id
                 WHERE ai.status IN ('Pending', 'Clotted')
                   AND ai.acknowledgement_date IS NOT NULL
-            )
             ),
             resolved_reminders AS (
                 SELECT

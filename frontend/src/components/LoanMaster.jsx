@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { isHofLogin } from '../utils/authorization';
 import { loanMasterAPI } from '../services/api';
 import Pagination from './Pagination';
 import {
@@ -286,6 +287,7 @@ const LoanMaster = () => {
     const paginatedItems = filteredLoans.slice(startIndex, startIndex + itemsPerPage);
 
     const handleOpenModal = async (mode, loan = null) => {
+        if (mode === 'edit' && !isHofLogin()) return;
         setModalMode(mode);
         setSelectedLoan(loan);
         setFormErrors({});
@@ -613,6 +615,7 @@ const LoanMaster = () => {
                                                             variant="ghost"
                                                             size="icon"
                                                             onClick={() => handleOpenModal('edit', row)}
+                                                            disabled={!isHofLogin()}
                                                             className="h-8 w-8 text-slate-500 hover:text-amber-600 hover:bg-amber-50"
                                                         >
                                                             <Edit className="h-4 w-4" />

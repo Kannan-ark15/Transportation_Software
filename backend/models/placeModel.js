@@ -21,10 +21,8 @@ class PlaceModel {
             : (hasRcl && Number.isFinite(rclFreight) ? Math.floor(rclFreight) : 0);
         const vehicleType = String(rateCard.vehicle_type || '').trim().toLowerCase();
         const bodyType = String(rateCard.vehicle_body_type || '').trim().toLowerCase();
-        const hasLegacyConfiguration = Boolean(rateCard.vehicle_sub_type || rateCard.vehicle_body_type);
         const isTarpaulinApplicable = vehicleType !== 'bulker'
-            && bodyType !== 'bulker'
-            && (!hasLegacyConfiguration || bodyType === 'open container');
+            && ['open body', 'open container'].includes(bodyType);
         const tarpaulin = isTarpaulinApplicable ? (toNumberOrNull(rateCard.tarpaulin) ?? 0) : null;
 
         return {

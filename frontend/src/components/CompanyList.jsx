@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { isHofLogin } from '../utils/authorization';
 import DataToolbar from './common/DataToolbar';
 import { companyAPI } from '../services/api';
 import ViewCompanyModal from './ViewCompanyModal';
@@ -138,6 +139,7 @@ const CompanyList = () => {
     ];
 
     const handleOpenModal = (mode, company = null) => {
+        if (mode === 'edit' && !isHofLogin()) return;
         setModalMode(mode);
         setSelectedCompany(company);
         setFormErrors({});
@@ -381,6 +383,7 @@ const CompanyList = () => {
                                                             variant="ghost"
                                                             size="icon"
                                                             onClick={() => handleOpenModal('edit', c)}
+                                                            disabled={!isHofLogin()}
                                                             className="h-8 w-8 text-slate-500 hover:text-amber-600 hover:bg-amber-50"
                                                         >
                                                             <Edit className="h-4 w-4" />

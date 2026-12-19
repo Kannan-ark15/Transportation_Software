@@ -4,6 +4,7 @@
 CREATE TABLE IF NOT EXISTS products (
     id SERIAL PRIMARY KEY,
     product_name VARCHAR(255) UNIQUE NOT NULL,
+    product_sub_type VARCHAR(255),
     measuring_unit VARCHAR(50) NOT NULL CHECK (measuring_unit IN ('Tons', 'Nos')),
     clotted_price DECIMAL(12, 2) NOT NULL DEFAULT 0,
     product_sub_types TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
@@ -300,12 +301,12 @@ BEGIN
     ) THEN
         UPDATE rate_cards
         SET tarpaulin = NULL
-        WHERE LOWER(COALESCE(vehicle_body_type, '')) <> 'open container';
+        WHERE LOWER(COALESCE(vehicle_body_type, '')) NOT IN ('open body', 'open container');
 
         ALTER TABLE rate_cards DROP CONSTRAINT IF EXISTS rate_cards_tarpaulin_open_container_check;
         ALTER TABLE rate_cards
             ADD CONSTRAINT rate_cards_tarpaulin_open_container_check
-            CHECK (LOWER(COALESCE(vehicle_body_type, '')) = 'open container' OR tarpaulin IS NULL);
+            CHECK (LOWER(COALESCE(vehicle_body_type, '')) IN ('open body', 'open container') OR tarpaulin IS NULL);
     END IF;
 END;
 $$;

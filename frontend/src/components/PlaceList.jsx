@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { isHofLogin } from '../utils/authorization';
 import DataToolbar from './common/DataToolbar';
 import { placeAPI, companyAPI, productAPI } from '../services/api';
 import Pagination from './Pagination';
@@ -73,13 +74,41 @@ const PlaceList = () => {
     const rateChartNoticeTimeout = useRef(null);
 
     const vehicleTypes = ['SCV', 'LCV', 'HCV', 'Bulker'];
-    const rateTypeOptions = vehicleTypes.map((vehicleType) => ({
-        value: vehicleType,
-        label: vehicleType,
-        vehicle_type: vehicleType,
-        vehicle_sub_type: '',
-        vehicle_body_type: ''
-    }));
+    const subTypesMap = {
+        'SCV': ['6 WHEELER'],
+        'LCV': ['6 WHEELER'],
+        'HCV': ['14 WHEELER', '16 WHEELER', '22 WHEELER'],
+        'Bulker': ['14 WHEELER', '16 WHEELER']
+    };
+    const bodyTypesMap = {
+        'SCV': {
+            '6 WHEELER': ['Open Body', 'Container']
+        },
+        'LCV': {
+            '6 WHEELER': ['Open Body', 'Container']
+        },
+        'HCV': {
+            '14 WHEELER': ['Open Body', 'Container'],
+            '16 WHEELER': ['Open Body', 'Container'],
+            '22 WHEELER': ['Open Body', 'Container', 'Trailer']
+        },
+        'Bulker': {
+            '14 WHEELER': ['Bulker'],
+            '16 WHEELER': ['Bulker']
+        }
+    };
+
+    const rateTypeOptions = vehicleTypes.flatMap((vehicleType) =>
+        (subTypesMap[vehicleType] || []).flatMap((subType) =>
+            ((bodyTypesMap[vehicleType] || {})[subType] || []).map((bodyType) => ({
+                value: `${vehicleType}|${subType}|${bodyType}`,
+                label: `${vehicleType} - ${subType} - ${bodyType}`,
+                vehicle_type: vehicleType,
+                vehicle_sub_type: subType,
+                vehicle_body_type: bodyType
+            }))
+        )
+    );
 
     const createRateChartRow = (data = {}) => ({
         _key: data.id ? `rate-${data.id}` : `rate-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -196,6 +225,7 @@ const PlaceList = () => {
     ];
 
     const handleOpenModal = async (mode, place = null) => {
+        if (mode === 'edit' && !isHofLogin()) return;
         setModalMode(mode);
         setSelectedPlace(place);
         setError('');
@@ -271,6 +301,7 @@ const PlaceList = () => {
     const handleRateTypeChange = (index, value) => {
         const selected = rateTypeOptions.find(option => option.value === value);
         if (!selected) return;
+        const isTarpaulinApplicable = ['open body', 'open container'].includes(String(selected.vehicle_body_type || '').trim().toLowerCase());
         setRateChartRows(prev => prev.map((row, i) => (
             i === index
                 ? {
@@ -278,7 +309,7 @@ const PlaceList = () => {
                     vehicle_type: selected.vehicle_type,
                     vehicle_sub_type: selected.vehicle_sub_type,
                     vehicle_body_type: selected.vehicle_body_type,
-                    tarpaulin: selected.vehicle_type === 'Bulker' ? '' : row.tarpaulin
+                    tarpaulin: isTarpaulinApplicable ? row.tarpaulin : ''
                 }
                 : row
         )));
@@ -288,7 +319,8 @@ const PlaceList = () => {
         setRateChartRows(prev => prev.map((row, i) => {
             if (i !== index) return row;
             if (field === 'tarpaulin') {
-                if (!isTarpaulinApplicable(row)) return { ...row, tarpaulin: '' };
+                const isTarpaulinApplicable = ['open body', 'open container'].includes(String(row.vehicle_body_type || '').trim().toLowerCase());
+                if (!isTarpaulinApplicable) return { ...row, tarpaulin: '' };
             }
             const updated = { ...row, [field]: value };
             if (field === 'rcl_freight') {
@@ -336,7 +368,7 @@ const PlaceList = () => {
                     vehicle_sub_type: row.vehicle_sub_type || null,
                     vehicle_body_type: row.vehicle_body_type || null,
                     kt_freight: kt,
-                    tarpaulin: isTarpaulinApplicable(row) ? row.tarpaulin : null
+                    tarpaulin: ['open body', 'open container'].includes(String(row.vehicle_body_type || '').trim().toLowerCase()) ? row.tarpaulin : null
                 };
             });
 
@@ -552,6 +584,7 @@ const PlaceList = () => {
                                                             variant="ghost"
                                                             size="icon"
                                                             onClick={() => handleOpenModal('edit', p)}
+                                                            disabled={!isHofLogin()}
                                                             className="h-8 w-8 text-slate-500 hover:text-amber-600 hover:bg-amber-50"
                                                         >
                                                             <Edit className="h-4 w-4" />
@@ -817,15 +850,15 @@ const PlaceList = () => {
                                                         </td>
                                                         <td className="px-3 py-2">
                                                             {(() => {
-                                                                const tarpaulinApplicable = isTarpaulinApplicable(row);
+                                                                const isTarpaulinApplicable = ['open body', 'open container'].includes(String(row.vehicle_body_type || '').trim().toLowerCase());
                                                                 return (
                                                             <Input
                                                                 type="number"
                                                                 value={row.tarpaulin}
-                                                                disabled={modalMode === 'view' || !tarpaulinApplicable}
+                                                                disabled={modalMode === 'view' || !isTarpaulinApplicable}
                                                                 onChange={(e) => handleRateRowChange(index, 'tarpaulin', e.target.value)}
                                                                 className="h-9 text-xs"
-                                                                placeholder={tarpaulinApplicable ? "Enter tarpaulin" : "Not applicable"}
+                                                                placeholder={isTarpaulinApplicable ? "Enter tarpaulin" : "Not applicable"}
                                                             />
                                                                 );
                                                             })()}

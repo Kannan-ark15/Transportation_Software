@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { isHofLogin } from '../utils/authorization';
 import DataToolbar from './common/DataToolbar';
 import { rateCardAPI } from '../services/api';
 import Pagination from './Pagination';
@@ -72,16 +73,29 @@ const RateCardList = () => {
     const [formErrors, setFormErrors] = useState({});
 
     // Dependent Options Data (Mirrored from VehicleList.jsx)
-    const vehicleTypes = ['LCV', 'HCV'];
+    const vehicleTypes = ['SCV', 'LCV', 'HCV', 'Bulker'];
     const subTypesMap = {
+        'SCV': ['6 WHEELER'],
         'LCV': ['6 WHEELER'],
-        'HCV': ['14 WHEELER', '16 WHEELER', '22 WHEELER']
+        'HCV': ['14 WHEELER', '16 WHEELER', '22 WHEELER'],
+        'Bulker': ['14 WHEELER', '16 WHEELER']
     };
     const bodyTypesMap = {
-        '6 WHEELER': ['Open Container', 'Container'],
-        '14 WHEELER': ['Open Container', 'Container', 'Bulker'],
-        '16 WHEELER': ['Open Container', 'Container', 'Bulker'],
-        '22 WHEELER': ['Trailer', 'Container']
+        'SCV': {
+            '6 WHEELER': ['Open Body', 'Container']
+        },
+        'LCV': {
+            '6 WHEELER': ['Open Body', 'Container']
+        },
+        'HCV': {
+            '14 WHEELER': ['Open Body', 'Container'],
+            '16 WHEELER': ['Open Body', 'Container'],
+            '22 WHEELER': ['Open Body', 'Container', 'Trailer']
+        },
+        'Bulker': {
+            '14 WHEELER': ['Bulker'],
+            '16 WHEELER': ['Bulker']
+        }
     };
 
     useEffect(() => { loadRateCards(); }, []);
@@ -169,6 +183,7 @@ const RateCardList = () => {
     ];
 
     const handleOpenModal = (mode, rateCard = null) => {
+        if (mode === 'edit' && !isHofLogin()) return;
         setModalMode(mode);
         setSelectedRateCard(rateCard);
         setFormErrors({});
@@ -342,7 +357,7 @@ const RateCardList = () => {
                                                         <Button variant="ghost" size="icon" onClick={() => handleOpenModal('view', r)} className="h-8 w-8 text-slate-500 hover:text-blue-600 hover:bg-blue-50">
                                                             <Eye className="h-4 w-4" />
                                                         </Button>
-                                                        <Button variant="ghost" size="icon" onClick={() => handleOpenModal('edit', r)} className="h-8 w-8 text-slate-500 hover:text-amber-600 hover:bg-amber-50">
+                                                        <Button variant="ghost" size="icon" onClick={() => handleOpenModal('edit', r)} disabled={!isHofLogin()} className="h-8 w-8 text-slate-500 hover:text-amber-600 hover:bg-amber-50">
                                                             <Edit className="h-4 w-4" />
                                                         </Button>
                                                         <Button variant="ghost" size="icon" onClick={() => handleDelete(r.id)} className="h-8 w-8 text-slate-500 hover:text-red-600 hover:bg-red-50">
@@ -422,7 +437,7 @@ const RateCardList = () => {
                                             <SelectValue placeholder="Select Body Type" />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            {(bodyTypesMap[formData.vehicle_sub_type] || []).map(bt => <SelectItem key={bt} value={bt}>{bt}</SelectItem>)}
+                                            {((bodyTypesMap[formData.vehicle_type] || {})[formData.vehicle_sub_type] || []).map(bt => <SelectItem key={bt} value={bt}>{bt}</SelectItem>)}
                                         </SelectContent>
                                     </Select>
                                 </div>

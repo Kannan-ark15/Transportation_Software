@@ -1,25 +1,19 @@
 const pool = require('../config/database');
 
 class ProductModel {
-    static normalizeSubTypes(subTypes) {
-        const values = Array.isArray(subTypes)
-            ? subTypes
-            : String(subTypes || '').split(',');
-        return [...new Set(values.map(value => String(value || '').trim()).filter(Boolean))];
-    }
-
     static async create(productData) {
         const { product_name, measuring_unit, clotted_price } = productData;
+        const productSubType = String(productData.product_sub_type || '').trim() || null;
         const query = `
-            INSERT INTO products (product_name, measuring_unit, clotted_price, product_sub_types)
+            INSERT INTO products (product_name, product_sub_type, measuring_unit, clotted_price)
             VALUES ($1, $2, $3, $4)
             RETURNING *
         `;
         const result = await pool.query(query, [
             product_name,
+            productSubType,
             measuring_unit,
             Number(clotted_price) || 0,
-            this.normalizeSubTypes(productData.product_sub_types)
         ]);
         return result.rows[0];
     }
@@ -38,17 +32,18 @@ class ProductModel {
 
     static async update(id, productData) {
         const { product_name, measuring_unit, clotted_price } = productData;
+        const productSubType = String(productData.product_sub_type || '').trim() || null;
         const query = `
             UPDATE products 
-            SET product_name = $1, measuring_unit = $2, clotted_price = $3, product_sub_types = $4
+            SET product_name = $1, product_sub_type = $2, measuring_unit = $3, clotted_price = $4
             WHERE id = $5
             RETURNING *
         `;
         const result = await pool.query(query, [
             product_name,
+            productSubType,
             measuring_unit,
             Number(clotted_price) || 0,
-            this.normalizeSubTypes(productData.product_sub_types),
             id
         ]);
         return result.rows[0];

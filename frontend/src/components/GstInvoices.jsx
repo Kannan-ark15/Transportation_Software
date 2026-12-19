@@ -333,7 +333,7 @@ const GstInvoices = () => {
 
     const handleDelete = async (row) => {
         const ok = await showConfirm({
-            title: 'Delete GST Bill',
+            title: 'Delete Statement',
             message: `Delete GST bill ${row.bill_number}?`,
             confirmLabel: 'Delete',
         });
@@ -485,10 +485,10 @@ const GstInvoices = () => {
                 <CardHeader className="pb-5 border-b border-slate-100">
                     <CardTitle className="text-2xl font-bold text-slate-900 flex items-center gap-2">
                         <ReceiptText className="w-6 h-6 text-blue-600" />
-                        GST Invoice Generator
+                        Statement Bill
                     </CardTitle>
                     <p className="text-sm text-slate-500">
-                        Create GST bills from selected period data and generate invoice PDF.
+                        Create a statement from selected period data and generate its PDF.
                     </p>
                 </CardHeader>
                 <CardContent className="pt-6 space-y-4">
@@ -693,7 +693,7 @@ const GstInvoices = () => {
                         <div className="flex items-center gap-3 pt-2">
                             <Button type="submit" disabled={submitting} className="bg-blue-600 hover:bg-blue-700">
                                 {submitting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Plus className="w-4 h-4 mr-2" />}
-                                Generate GST Bill
+                                Generate Statement
                             </Button>
                             <Button type="button" variant="outline" onClick={() => resetForm(defaultConfig.next_bill_number || '')}>
                                 Reset
@@ -707,14 +707,14 @@ const GstInvoices = () => {
                 <CardHeader className="pb-5 border-b border-slate-100">
                     <CardTitle className="text-xl font-bold text-slate-900 flex items-center gap-2">
                         <FileText className="w-5 h-5 text-blue-600" />
-                        Generated GST Bills
+                        Generated Statements
                     </CardTitle>
                 </CardHeader>
                 <CardContent className="pt-5 space-y-4">
                     {invoices.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-10 text-slate-400">
                             <SearchX className="w-10 h-10 mb-3" />
-                            <p className="text-sm">No GST bills generated yet</p>
+                            <p className="text-sm">No statements generated yet</p>
                         </div>
                     ) : (
                         <>
@@ -747,7 +747,7 @@ const GstInvoices = () => {
                                                 <TableCell>
                                                     <div className="flex items-center gap-2">
                                                         <Button variant="outline" size="sm" onClick={() => handleViewPdf(row)}>
-                                                            <FileText className="w-4 h-4 mr-1" /> View Bill
+                                                            <FileText className="w-4 h-4 mr-1" /> View Statement
                                                         </Button>
                                                         <Button variant="destructive" size="sm" onClick={() => handleDelete(row)}>
                                                             <Trash2 className="w-4 h-4 mr-1" /> Delete
@@ -775,7 +775,7 @@ const GstInvoices = () => {
                 <CardHeader className="pb-5 border-b border-slate-100">
                     <CardTitle className="text-xl font-bold text-slate-900 flex items-center gap-2">
                         <Building2 className="w-5 h-5 text-blue-600" />
-                        Sales GST Tracker (Output GST)
+                        Statement Bill
                     </CardTitle>
                 </CardHeader>
                 <CardContent className="pt-5">

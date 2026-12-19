@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { isHofLogin } from '../utils/authorization';
 import DataToolbar from './common/DataToolbar';
 import { productAPI } from '../services/api';
 import Pagination from './Pagination';
@@ -57,7 +58,7 @@ const ProductList = () => {
     const [modalOpen, setModalOpen] = useState(false);
     const [modalMode, setModalMode] = useState('add'); // 'add', 'edit', 'view'
     const [selectedProduct, setSelectedProduct] = useState(null);
-    const [formData, setFormData] = useState({ product_name: '', measuring_unit: 'Tons', clotted_price: '', product_sub_types: '' });
+    const [formData, setFormData] = useState({ product_name: '', product_sub_type: '', measuring_unit: 'Tons', clotted_price: '' });
     const [submitting, setSubmitting] = useState(false);
     const allowedUnits = ['Tons', 'Nos'];
 
@@ -71,8 +72,7 @@ const ProductList = () => {
             const res = await productAPI.getAll();
             if (res.success) setProducts(res.data.map(p => ({
                 ...p,
-                measuring_unit: allowedUnits.includes(p.measuring_unit) ? p.measuring_unit : 'Tons',
-                product_sub_types: Array.isArray(p.product_sub_types) ? p.product_sub_types : []
+                measuring_unit: allowedUnits.includes(p.measuring_unit) ? p.measuring_unit : 'Tons'
             })));
         } catch (err) {
             setError('Failed to load products');
@@ -91,9 +91,9 @@ const ProductList = () => {
                 const rawUnit = row['Measuring Unit'] || row['measuring_unit'] || 'Tons';
                 const mappedData = {
                     product_name: row['Product Name'] || row['product_name'],
+                    product_sub_type: row['Product Sub-type'] || row['product_sub_type'] || '',
                     measuring_unit: allowedUnits.includes(rawUnit) ? rawUnit : 'Tons',
-                    clotted_price: row['Clotted Price'] || row['clotted_price'] || 0,
-                    product_sub_types: row['Product Sub-types'] || row['product_sub_types'] || ''
+                    clotted_price: row['Clotted Price'] || row['clotted_price'] || 0
                 };
 
                 if (!mappedData.product_name) continue;
@@ -123,24 +123,25 @@ const ProductList = () => {
 
     const exportColumns = [
         { header: 'Product Name', dataKey: 'product_name' },
-        { header: 'Product Sub-types', dataKey: 'product_sub_types' },
+        { header: 'Product Sub-type', dataKey: 'product_sub_type' },
         { header: 'Measuring Unit', dataKey: 'measuring_unit' },
         { header: 'Clotted Price', dataKey: 'clotted_price' },
     ];
 
     const handleOpenModal = (mode, product = null) => {
+        if (mode === 'edit' && !isHofLogin()) return;
         setModalMode(mode);
         setSelectedProduct(product);
         if (product) {
             const mu = allowedUnits.includes(product.measuring_unit) ? product.measuring_unit : 'Tons';
             setFormData({
                 product_name: product.product_name,
+                product_sub_type: product.product_sub_type || '',
                 measuring_unit: mu,
-                clotted_price: product.clotted_price ?? '',
-                product_sub_types: Array.isArray(product.product_sub_types) ? product.product_sub_types.join(', ') : ''
+                clotted_price: product.clotted_price ?? ''
             });
         } else {
-            setFormData({ product_name: '', measuring_unit: 'Tons', clotted_price: '', product_sub_types: '' });
+            setFormData({ product_name: '', product_sub_type: '', measuring_unit: 'Tons', clotted_price: '' });
         }
         setModalOpen(true);
     };
@@ -152,7 +153,7 @@ const ProductList = () => {
             let res;
             const payload = {
                 ...formData,
-                product_sub_types: formData.product_sub_types.split(',').map(value => value.trim()).filter(Boolean)
+                product_sub_type: formData.product_sub_type.trim() || null
             };
             if (modalMode === 'add') {
                 res = await productAPI.create(payload);
@@ -218,10 +219,7 @@ const ProductList = () => {
                     <div className="flex items-center gap-3">
                         <DataToolbar
                             onImport={handleImport}
-                            data={products.map(product => ({
-                                ...product,
-                                product_sub_types: (product.product_sub_types || []).join(', ')
-                            }))}
+                            data={products}
                             columns={exportColumns}
                             title="Product Master Report"
                             fileName="products_list"
@@ -267,7 +265,7 @@ const ProductList = () => {
                                         <TableRow>
                                             <TableHead className="w-[80px] font-bold text-slate-700">S.No</TableHead>
                                             <TableHead className="font-bold text-slate-700">Product Name</TableHead>
-                                            <TableHead className="font-bold text-slate-700">Sub-types</TableHead>
+                                            <TableHead className="font-bold text-slate-700">Product Sub-type</TableHead>
                                             <TableHead className="font-bold text-slate-700">Measuring Unit</TableHead>
                                             <TableHead className="font-bold text-slate-700">Clotted Price</TableHead>
                                             <TableHead className="text-right font-bold text-slate-700">Actions</TableHead>
@@ -282,7 +280,7 @@ const ProductList = () => {
                                                 <TableCell>
                                                     <div className="font-semibold text-slate-900">{p.product_name}</div>
                                                 </TableCell>
-                                                <TableCell>{(p.product_sub_types || []).join(', ') || '-'}</TableCell>
+                                                <TableCell>{p.product_sub_type || '-'}</TableCell>
                                                 <TableCell>
                                                     <Badge variant="secondary" className="bg-slate-100 text-slate-700 border-none font-medium">
                                                         {p.measuring_unit}
@@ -303,6 +301,7 @@ const ProductList = () => {
                                                             variant="ghost"
                                                             size="icon"
                                                             onClick={() => handleOpenModal('edit', p)}
+                                                            disabled={!isHofLogin()}
                                                             className="h-8 w-8 text-slate-500 hover:text-amber-600 hover:bg-amber-50"
                                                         >
                                                             <Edit className="h-4 w-4" />
@@ -360,15 +359,14 @@ const ProductList = () => {
                         </div>
 
                         <div className="space-y-2">
-                            <Label htmlFor="product_sub_types">Product Sub-types (Optional)</Label>
+                            <Label htmlFor="product_sub_type">Product Sub-type</Label>
                             <Input
-                                id="product_sub_types"
-                                value={formData.product_sub_types}
+                                id="product_sub_type"
+                                value={formData.product_sub_type}
                                 disabled={modalMode === 'view'}
-                                onChange={e => setFormData({ ...formData, product_sub_types: e.target.value })}
-                                placeholder="Enter sub-types separated by commas"
+                                onChange={e => setFormData({ ...formData, product_sub_type: e.target.value })}
+                                placeholder="Enter product sub-type (optional)"
                             />
-                            <p className="text-xs text-slate-500">Separate multiple sub-types with commas.</p>
                         </div>
 
                         <div className="space-y-2">

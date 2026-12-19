@@ -171,7 +171,7 @@ const Sidebar = () => {
             icon: <ReceiptText className="w-5 h-5" />,
             hasSubmenu: true,
             submenu: [
-                { label: 'Sales GST (Output)', path: '/gst/invoices' },
+                { label: 'Statement Bill', path: '/gst/invoices' },
                 { label: 'Purchase GST (Input)', path: '/gst/purchase-tracker' },
                 { label: 'ITC Ledger (Import)', path: '/gst/itc-ledger' },
                 { label: 'GST Filing', path: '/gst/filing' }
