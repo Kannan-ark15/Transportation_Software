@@ -484,11 +484,11 @@ const createLoadingAdvance = async (req, res, next) => {
             });
         }
 
-        const parsedDriverLoadingAdvance = isEmpty(driver_loading_advance) ? 0 : Number(driver_loading_advance);
+        const parsedDriverLoadingAdvance = isFieldEmpty(driver_loading_advance) ? 0 : Number(driver_loading_advance);
         if (!Number.isFinite(parsedDriverLoadingAdvance) || parsedDriverLoadingAdvance < 0) {
             return res.status(400).json({ success: false, message: 'Driver Loading Advance must be a valid non-negative amount' });
         }
-        const parsedTds = isEmpty(tds) ? 0 : Number(tds);
+        const parsedTds = isFieldEmpty(tds) ? 0 : Number(tds);
         if (!Number.isFinite(parsedTds) || parsedTds < 0) {
             return res.status(400).json({ success: false, message: 'TDS must be a valid non-negative amount' });
         }
