@@ -307,7 +307,8 @@ const createLoadingAdvance = async (req, res, next) => {
             fuel_rate,
             driver_name,
             driver_loading_advance,
-            tds = 0
+            tds = 0,
+            manual_market_entry = false
         } = req.body;
 
         const normalizedOwnerName = normalizeWhitespace(owner_name);
@@ -316,6 +317,7 @@ const createLoadingAdvance = async (req, res, next) => {
         const isOwn = ownerTypeLower === 'own';
         const isDedicated = ownerTypeLower === 'dedicated';
         const isCommissioned = isDedicated || ownerTypeLower === 'market';
+        const isManualMarketEntry = ownerTypeLower === 'market' && manual_market_entry === true;
         const requiresFuelInLoadingAdvance = !isOwn && !isDedicated;
 
         const required = {
@@ -343,7 +345,9 @@ const createLoadingAdvance = async (req, res, next) => {
         if (missing.length) return res.status(400).json({ success: false, message: `Missing: ${missing.join(', ')}` });
         if (!Array.isArray(invoices) || invoices.length === 0) return res.status(400).json({ success: false, message: 'At least one invoice is required' });
 
-        if (!(await existsVehicle(vehicle_registration_number))) return res.status(400).json({ success: false, message: 'Invalid vehicle registration number' });
+        if (!isManualMarketEntry && !(await existsVehicle(vehicle_registration_number))) {
+            return res.status(400).json({ success: false, message: 'Invalid vehicle registration number' });
+        }
         const pendingAcknowledgement = await client.query(
             `SELECT 1
              FROM acknowledgements a
@@ -369,13 +373,14 @@ const createLoadingAdvance = async (req, res, next) => {
              ORDER BY id`,
             [normalizedOwnerName, normalizedOwnerType]
         );
-        if (ownerRes.rows.length === 0) {
+        if (!isManualMarketEntry && ownerRes.rows.length === 0) {
             return res.status(400).json({ success: false, message: 'Invalid owner selection' });
         }
-        if (ownerRes.rows.length > 1) {
+        if (!isManualMarketEntry && ownerRes.rows.length > 1) {
             return res.status(400).json({ success: false, message: 'Owner name is ambiguous; select a unique owner' });
         }
-        const ownerId = ownerRes.rows[0].id;
+        // A typed Market owner can be outside Owner Master. Link it when there is one exact master match.
+        const ownerId = ownerRes.rows.length === 1 ? ownerRes.rows[0].id : null;
 
         if (!isCommissioned && !driver_name) return res.status(400).json({ success: false, message: 'Driver name is required' });
         let driverId = null;
@@ -566,27 +571,29 @@ const createLoadingAdvance = async (req, res, next) => {
             ]);
         }
 
-        const placeRateCardUpdates = new Map();
-        for (const inv of invoiceRows) {
-            if (!inv.place_id) continue;
-            placeRateCardUpdates.set(inv.place_id, {
-                place_id: inv.place_id,
-                vehicle_type,
-                vehicle_sub_type,
-                vehicle_body_type,
-                kt_freight: inv.kt_freight,
-                rcl_freight: inv.rcl_freight,
-                driver_bata: parsedDriverBata,
-                advance: parsedDriverLoadingAdvance,
-                unloading: inv.unloading_rate,
-                tarpaulin: parsedTarpaulin,
-                city_tax: parsedCityTax,
-                maintenance: parsedMaintenance
-            });
-        }
+        if (!isManualMarketEntry) {
+            const placeRateCardUpdates = new Map();
+            for (const inv of invoiceRows) {
+                if (!inv.place_id) continue;
+                placeRateCardUpdates.set(inv.place_id, {
+                    place_id: inv.place_id,
+                    vehicle_type,
+                    vehicle_sub_type,
+                    vehicle_body_type,
+                    kt_freight: inv.kt_freight,
+                    rcl_freight: inv.rcl_freight,
+                    driver_bata: parsedDriverBata,
+                    advance: parsedDriverLoadingAdvance,
+                    unloading: inv.unloading_rate,
+                    tarpaulin: parsedTarpaulin,
+                    city_tax: parsedCityTax,
+                    maintenance: parsedMaintenance
+                });
+            }
 
-        for (const rateCardUpdate of placeRateCardUpdates.values()) {
-            await upsertPlaceRateCardFromTransaction(client, rateCardUpdate);
+            for (const rateCardUpdate of placeRateCardUpdates.values()) {
+                await upsertPlaceRateCardFromTransaction(client, rateCardUpdate);
+            }
         }
 
         await client.query('COMMIT');

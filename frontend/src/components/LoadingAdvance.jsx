@@ -11,6 +11,12 @@ import { Loader2 } from 'lucide-react';
 import { normalizeStringFields } from '../utils/textNormalization';
 const emptyInvoice = { invoice_number: '', place_id: '', to_place: '', dealer_name: '', product_sub_type: '', kt_freight: '', rcl_freight: '', unloading_rate: '', quantity: '' };
 const emptyForm = { vehicle_registration_number: '', vehicle_type: '', vehicle_sub_type: '', vehicle_body_type: '', owner_name: '', owner_type: '', product_name: '', invoice_date: '', invoices: [emptyInvoice], driver_bata: '', unloading: '', tarpaulin: '', city_tax: '', maintenance: '', pump_name: '', fuel_litre: '', fuel_rate: '', driver_name: '', driver_loading_advance: '', tds: '0' };
+const buildEmptyForm = (isMarketEntry = false, defaultDriverName = '') => ({
+    ...emptyForm,
+    invoices: [{ ...emptyInvoice }],
+    owner_type: isMarketEntry ? 'Market' : '',
+    driver_name: isMarketEntry ? '' : defaultDriverName
+});
 const getLastEditedDriverName = (drivers = []) => {
     if (!Array.isArray(drivers) || drivers.length === 0) return '';
     const sorted = [...drivers].sort((a, b) => {
@@ -70,7 +76,7 @@ const formatInvoiceDate = (value) => {
 };
 
 const LoadingAdvance = () => {
-    const [vehicles, setVehicles] = useState([]), [products, setProducts] = useState([]), [places, setPlaces] = useState([]), [dealers, setDealers] = useState([]), [pumps, setPumps] = useState([]), [drivers, setDrivers] = useState([]), [form, setForm] = useState(emptyForm), [loading, setLoading] = useState(true), [submitting, setSubmitting] = useState(false), [error, setError] = useState(''), [success, setSuccess] = useState(''), [lastSaved, setLastSaved] = useState(null), [voucherDisplay, setVoucherDisplay] = useState('Loading...'), [now] = useState(() => new Date().toLocaleString()), [modalOpen, setModalOpen] = useState(false), [refreshKey, setRefreshKey] = useState(0);
+    const [vehicles, setVehicles] = useState([]), [products, setProducts] = useState([]), [places, setPlaces] = useState([]), [dealers, setDealers] = useState([]), [pumps, setPumps] = useState([]), [drivers, setDrivers] = useState([]), [form, setForm] = useState(emptyForm), [loading, setLoading] = useState(true), [submitting, setSubmitting] = useState(false), [error, setError] = useState(''), [success, setSuccess] = useState(''), [lastSaved, setLastSaved] = useState(null), [voucherDisplay, setVoucherDisplay] = useState('Loading...'), [now] = useState(() => new Date().toLocaleString()), [modalOpen, setModalOpen] = useState(false), [refreshKey, setRefreshKey] = useState(0), [isMarketEntry, setIsMarketEntry] = useState(false);
     const [acknowledgements, setAcknowledgements] = useState([]);
     const pendingVehicleNumbers = useMemo(() => new Set(
         acknowledgements
@@ -148,8 +154,12 @@ const LoadingAdvance = () => {
         return options;
     };
     const fetchNextVoucher = async () => { if (!loginPrefix) return setVoucherDisplay('Auto generated'); try { const res = await loadingAdvanceAPI.getNextVoucher(loginPrefix); setVoucherDisplay(res.success ? res.data.voucher_number : 'Auto generated'); } catch { setVoucherDisplay('Auto generated'); } };
-    const openLoadingAdvanceForm = async () => {
+    const openLoadingAdvanceForm = async (marketEntry = false) => {
         setError('');
+        setSuccess('');
+        setLastSaved(null);
+        setIsMarketEntry(marketEntry);
+        setForm(buildEmptyForm(marketEntry, defaultDriverName));
         try {
             const res = await acknowledgementAPI.getAll();
             if (!res.success) {
@@ -220,6 +230,9 @@ const LoadingAdvance = () => {
                 : (current.driver_name || defaultDriverName)
         }));
     };
+    const updateMarketVehicleField = (field, value) => {
+        setForm(current => ({ ...current, [field]: value }));
+    };
     const updateInvoice = (idx, patch) => setForm(f => ({ ...f, invoices: f.invoices.map((inv, i) => i === idx ? { ...inv, ...patch } : inv) }));
     const addInvoice = () => setForm(f => ({ ...f, invoices: [...f.invoices, { ...emptyInvoice }] }));
     const removeInvoice = (idx) => setForm(f => ({ ...f, invoices: f.invoices.filter((_, i) => i !== idx) }));
@@ -232,19 +245,28 @@ const LoadingAdvance = () => {
         e.preventDefault();
         setError('');
         setSuccess('');
-        const normalizedForm = normalizeStringFields(form, ['owner_name', 'owner_type']);
+        const normalizedForm = normalizeStringFields({
+            ...form,
+            owner_type: isMarketEntry ? 'Market' : form.owner_type
+        }, ['owner_name', 'owner_type']);
         setForm(normalizedForm);
         const baseRequired = isEmpty(normalizedForm.vehicle_registration_number)
             || isEmpty(normalizedForm.product_name)
             || isEmpty(normalizedForm.invoice_date)
             || isEmpty(normalizedForm.driver_bata);
+        const marketEntryFieldsMissing = isMarketEntry && [
+            normalizedForm.vehicle_type,
+            normalizedForm.vehicle_sub_type,
+            normalizedForm.vehicle_body_type,
+            normalizedForm.owner_name
+        ].some(isEmpty);
         if (pendingVehicleNumbers.has(normalizeVehicleNumber(normalizedForm.vehicle_registration_number))) {
             return setError('This vehicle has a pending acknowledgement and cannot be used for Loading Advance');
         }
         const fuelRequired = !isDedicated && !isOwn
             && (isEmpty(normalizedForm.pump_name) || isEmpty(normalizedForm.fuel_litre) || isEmpty(normalizedForm.fuel_rate));
         const advanceRequired = !isDedicated && isEmpty(normalizedForm.driver_loading_advance);
-        if (baseRequired || fuelRequired || advanceRequired) return setError('Please fill all mandatory fields');
+        if (baseRequired || marketEntryFieldsMissing || fuelRequired || advanceRequired) return setError('Please fill all mandatory fields');
         if (!isCommissioned && isEmpty(normalizedForm.driver_name)) return setError('Driver name is required');
         if (normalizedForm.invoices.some(i => isEmpty(i.invoice_number) || isEmpty(i.to_place) || isEmpty(i.dealer_name) || isEmpty(i.quantity) || isEmpty(i.kt_freight) || isEmpty(i.unloading_rate))) {
             return setError('Please fill all invoice fields');
@@ -260,12 +282,13 @@ const LoadingAdvance = () => {
                 unloading: unloadingCharges,
                 invoices,
                 commission_pct: commissionPct,
-                login_prefix: loginPrefix
+                login_prefix: loginPrefix,
+                manual_market_entry: isMarketEntry
             });
             if (res.success) {
                 setSuccess(`Saved voucher ${res.data.voucher_number}`);
                 setLastSaved(res.data);
-                setForm({ ...emptyForm, driver_name: defaultDriverName });
+                setForm(buildEmptyForm(isMarketEntry, defaultDriverName));
                 fetchNextVoucher();
                 setRefreshKey(k => k + 1);
             }
@@ -284,14 +307,15 @@ const LoadingAdvance = () => {
     if (loading) return (<div className="flex flex-col items-center justify-center min-h-[300px] text-slate-500"><Loader2 className="h-10 w-10 animate-spin text-blue-600 mb-3" /><p className="text-base font-medium">Loading masters...</p></div>);
     return (
         <div className="space-y-6">
-            <div className="flex justify-end">
-                <Button onClick={openLoadingAdvanceForm} className="bg-blue-600 hover:bg-blue-700">Add Loading Balance</Button>
+            <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => openLoadingAdvanceForm(true)}>Add New Market Loading Advance</Button>
+                <Button onClick={() => openLoadingAdvanceForm(false)} className="bg-blue-600 hover:bg-blue-700">Add Loading Advance</Button>
             </div>
             {!modalOpen && error && <div role="alert" className="p-3 bg-red-50 text-red-600 rounded-md text-sm">{error}</div>}
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
                 <DialogContent className="min-w-0 w-[96vw] max-w-[1480px] max-h-[92vh] overflow-x-hidden overflow-y-auto p-3">
                     <DialogHeader>
-                        <DialogTitle>Loading Advance</DialogTitle>
+                        <DialogTitle>{isMarketEntry ? 'New Market Loading Advance' : 'Loading Advance'}</DialogTitle>
                     </DialogHeader>
                     {error && <div className="p-3 bg-red-50 text-red-600 rounded-md text-sm">{error}</div>}
                     {success && <div className="p-3 bg-green-50 text-green-600 rounded-md text-sm">{success}</div>}
@@ -315,7 +339,14 @@ const LoadingAdvance = () => {
                                                 <Select value={form.driver_name} onValueChange={v => setForm(f => ({ ...f, driver_name: v }))} disabled={isCommissioned}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select driver" /></SelectTrigger><SelectContent>{drivers.map(d => <SelectItem key={d.id} value={d.driver_name}>{d.driver_name}</SelectItem>)}</SelectContent></Select>
                                             )}
                                         </div>
-                                        <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Vehicle Registration Number</Label><Select value={form.vehicle_registration_number} onValueChange={onVehicleChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select vehicle" /></SelectTrigger><SelectContent>{eligibleVehicles.map(v => <SelectItem key={v.id} value={v.vehicle_no}>{v.vehicle_no}</SelectItem>)}</SelectContent></Select></div>
+                                        <div className={fieldWrapClassName}>
+                                            <Label className={`${fieldLabelClassName} required`}>Vehicle Registration Number</Label>
+                                            {isMarketEntry ? (
+                                                <Input className={inputClassName} placeholder="Type vehicle number" value={form.vehicle_registration_number} onChange={e => updateMarketVehicleField('vehicle_registration_number', e.target.value)} />
+                                            ) : (
+                                                <Select value={form.vehicle_registration_number} onValueChange={onVehicleChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select vehicle" /></SelectTrigger><SelectContent>{eligibleVehicles.map(v => <SelectItem key={v.id} value={v.vehicle_no}>{v.vehicle_no}</SelectItem>)}</SelectContent></Select>
+                                            )}
+                                        </div>
                                         <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Product Name</Label><Select value={form.product_name} onValueChange={onProductChange}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select product" /></SelectTrigger><SelectContent>{products.map(p => <SelectItem key={p.id} value={p.product_name}>{p.product_name}</SelectItem>)}</SelectContent></Select></div>
                                         {form.vehicle_registration_number && (
                                             <div className="space-y-2 rounded-md border border-blue-100 bg-blue-50/50 p-2.5 md:col-span-3">
@@ -351,12 +382,27 @@ const LoadingAdvance = () => {
                                         <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Invoice Date</Label><Input className={inputClassName} type="date" value={form.invoice_date} onChange={e => setForm(f => ({ ...f, invoice_date: e.target.value }))} /></div>
                                     </div>
                                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                                        {[['Vehicle Type', form.vehicle_type], ['Vehicle Sub Type', form.vehicle_sub_type], ['Vehicle Body Type', form.vehicle_body_type], ['Owner Name', form.owner_name], ['Owner Type', form.owner_type]].map(([l, v]) => (
-                                            <div key={l} className={fieldWrapClassName}>
-                                                <Label className={fieldLabelClassName}>{l}</Label>
-                                                <Input className={inputClassName} disabled value={v || ''} />
-                                            </div>
-                                        ))}
+                                        {isMarketEntry ? (
+                                            <>
+                                                {[['Vehicle Type', 'vehicle_type'], ['Vehicle Sub Type', 'vehicle_sub_type'], ['Vehicle Body Type', 'vehicle_body_type'], ['Owner Name', 'owner_name']].map(([label, field]) => (
+                                                    <div key={field} className={fieldWrapClassName}>
+                                                        <Label className={`${fieldLabelClassName} required`}>{label}</Label>
+                                                        <Input className={inputClassName} placeholder={`Type ${label.toLowerCase()}`} value={form[field]} onChange={e => updateMarketVehicleField(field, e.target.value)} />
+                                                    </div>
+                                                ))}
+                                                <div className={fieldWrapClassName}>
+                                                    <Label className={fieldLabelClassName}>Owner Type</Label>
+                                                    <Input className={inputClassName} disabled value="Market" />
+                                                </div>
+                                            </>
+                                        ) : (
+                                            [['Vehicle Type', form.vehicle_type], ['Vehicle Sub Type', form.vehicle_sub_type], ['Vehicle Body Type', form.vehicle_body_type], ['Owner Name', form.owner_name], ['Owner Type', form.owner_type]].map(([label, value]) => (
+                                                <div key={label} className={fieldWrapClassName}>
+                                                    <Label className={fieldLabelClassName}>{label}</Label>
+                                                    <Input className={inputClassName} disabled value={value || ''} />
+                                                </div>
+                                            ))
+                                        )}
                                     </div>
                                 </CardContent>
                             </Card>
@@ -484,7 +530,7 @@ const LoadingAdvance = () => {
                             </Card>}
                         </div>
                         <div className="flex justify-end gap-2 pt-1">
-                            <Button type="button" variant="outline" className="h-7 px-2.5 text-[11px]" onClick={() => { setForm({ ...emptyForm, driver_name: defaultDriverName }); fetchNextVoucher(); }} disabled={submitting}>Clear</Button>
+                            <Button type="button" variant="outline" className="h-7 px-2.5 text-[11px]" onClick={() => { setForm(buildEmptyForm(isMarketEntry, defaultDriverName)); fetchNextVoucher(); }} disabled={submitting}>Clear</Button>
                             <Button type="submit" className="h-7 px-2.5 text-[11px]" disabled={submitting}>{submitting && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}Save</Button>
                         </div>
                     </form>
