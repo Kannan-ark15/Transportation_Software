@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     Truck,
@@ -7,14 +7,56 @@ import {
     ChevronRight,
     Building2,
     BarChart3,
-    ArrowUpRight
+    ArrowUpRight,
+    Loader2
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
+import { loadingAdvanceAPI } from '../services/api';
+
+const isMarketLoadingAdvance = (loadingAdvance) => (
+    String(loadingAdvance.owner_type || '').trim().toLowerCase() === 'market'
+);
 
 const Dashboard = () => {
     const navigate = useNavigate();
+    const [marketLoadingAdvances, setMarketLoadingAdvances] = useState([]);
+    const [isLoadingMarketAdvances, setIsLoadingMarketAdvances] = useState(true);
+    const [marketAdvancesError, setMarketAdvancesError] = useState('');
+
+    useEffect(() => {
+        let isCurrent = true;
+
+        const loadMarketLoadingAdvances = async () => {
+            try {
+                setIsLoadingMarketAdvances(true);
+                setMarketAdvancesError('');
+
+                const response = await loadingAdvanceAPI.getAll();
+                if (!isCurrent) return;
+
+                if (response.success) {
+                    setMarketLoadingAdvances((response.data || []).filter(isMarketLoadingAdvance));
+                } else {
+                    setMarketAdvancesError('Unable to load market loading advances.');
+                }
+            } catch (error) {
+                if (isCurrent) {
+                    setMarketAdvancesError(error.response?.data?.message || 'Unable to load market loading advances.');
+                }
+            } finally {
+                if (isCurrent) setIsLoadingMarketAdvances(false);
+            }
+        };
+
+        loadMarketLoadingAdvances();
+
+        return () => {
+            isCurrent = false;
+        };
+    }, []);
 
     const stats = [
         {
@@ -88,6 +130,54 @@ const Dashboard = () => {
                     );
                 })}
             </div>
+
+            <Card className="border-none shadow-soft overflow-hidden">
+                <CardHeader className="border-b border-border/60 bg-muted/20">
+                    <CardTitle className="text-xl font-bold">Market Loading Advances</CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                    <Table>
+                        <TableHeader className="bg-slate-50/60">
+                            <TableRow>
+                                <TableHead className="font-bold text-slate-700">Voucher Number</TableHead>
+                                <TableHead className="font-bold text-slate-700">Vehicle Number</TableHead>
+                                <TableHead className="font-bold text-slate-700">Vehicle Sub-Type</TableHead>
+                                <TableHead className="font-bold text-slate-700">Owner Name</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {isLoadingMarketAdvances ? (
+                                <TableRow>
+                                    <TableCell colSpan={4} className="py-10 text-center text-muted-foreground">
+                                        <span className="inline-flex items-center gap-2">
+                                            <Loader2 className="h-4 w-4 animate-spin" /> Loading market loading advances...
+                                        </span>
+                                    </TableCell>
+                                </TableRow>
+                            ) : marketAdvancesError ? (
+                                <TableRow>
+                                    <TableCell colSpan={4} className="py-10 text-center text-sm text-destructive">
+                                        {marketAdvancesError}
+                                    </TableCell>
+                                </TableRow>
+                            ) : marketLoadingAdvances.length === 0 ? (
+                                <TableRow>
+                                    <TableCell colSpan={4} className="py-10 text-center text-muted-foreground">
+                                        No market loading advances have been saved yet.
+                                    </TableCell>
+                                </TableRow>
+                            ) : marketLoadingAdvances.map((loadingAdvance) => (
+                                <TableRow key={loadingAdvance.id} className="hover:bg-slate-50/40">
+                                    <TableCell className="font-medium">{loadingAdvance.voucher_number || '-'}</TableCell>
+                                    <TableCell>{loadingAdvance.vehicle_registration_number || '-'}</TableCell>
+                                    <TableCell>{loadingAdvance.vehicle_sub_type || '-'}</TableCell>
+                                    <TableCell>{loadingAdvance.owner_name || '-'}</TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </CardContent>
+            </Card>
 
             <Card className="border-none shadow-soft">
                 <CardHeader>

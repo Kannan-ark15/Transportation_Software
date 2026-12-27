@@ -123,8 +123,7 @@ const Sidebar = () => {
                 { label: 'Product Master', path: '/masters/products' },
                 { label: 'Place Master', path: '/masters/places' },
                 { label: 'Dealer Master', path: '/masters/dealers' },
-                { label: 'Bank Master', path: '/masters/banks' },
-                { label: 'User', path: '/masters/users' }
+                { label: 'Bank Master', path: '/masters/banks' }
             ]
         },
         {
@@ -167,7 +166,7 @@ const Sidebar = () => {
         },
         {
             id: 'gst',
-            label: 'GST',
+            label: 'Statement',
             icon: <ReceiptText className="w-5 h-5" />,
             hasSubmenu: true,
             submenu: [
