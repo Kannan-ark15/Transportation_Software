@@ -220,11 +220,11 @@ const Sidebar = () => {
     return (
         <ShadcnSidebar
             collapsible="icon"
-            className="overflow-hidden border border-white/10 bg-[#2f343d] text-white shadow-soft md:rounded-r-3xl transition-[width,left,right] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            className="box-border min-w-0 overflow-hidden border border-white/10 bg-[#2f343d] text-white shadow-soft md:rounded-r-3xl transition-[width,left,right] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
             onMouseEnter={handleSidebarMouseEnter}
             onMouseLeave={handleSidebarMouseLeave}
         >
-            <SidebarHeader className="p-6 border-b border-white/10">
+            <SidebarHeader className="min-w-0 p-6 border-b border-white/10 group-data-[collapsible=icon]:p-2">
                 <div className="flex items-center gap-3">
                     <Truck className="w-8 h-8 text-accent" />
                     <span className="text-xl font-bold text-white tracking-tight group-data-[collapsible=icon]:hidden">
@@ -233,7 +233,7 @@ const Sidebar = () => {
                 </div>
             </SidebarHeader>
 
-            <SidebarContent className="py-6">
+            <SidebarContent className="py-6 group-data-[collapsible=icon]:py-2">
                 <SidebarGroup>
                     <SidebarGroupLabel className="text-white/60 px-4 group-data-[collapsible=icon]:hidden">
                         Main Menu
@@ -322,7 +322,7 @@ const Sidebar = () => {
                 </SidebarGroup>
             </SidebarContent>
 
-            <SidebarFooter className="p-4 border-t border-white/10">
+            <SidebarFooter className="p-4 border-t border-white/10 group-data-[collapsible=icon]:p-2">
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <button className="w-full flex items-center gap-3 group-data-[collapsible=icon]:justify-center">
