@@ -84,7 +84,20 @@
 }
 
 * {
+  box-sizing: border-box;
   border-color: var(--border-color);
+}
+
+html,
+body,
+#root {
+  min-width: 0;
+  min-height: 100%;
+}
+
+html,
+body {
+  overflow-x: hidden;
 }
 
 body {
@@ -93,6 +106,26 @@ body {
   background-attachment: fixed;
   color: hsl(var(--foreground));
   min-height: 100vh;
+}
+
+img,
+svg,
+canvas {
+  max-width: 100%;
+}
+
+input,
+select,
+textarea,
+button {
+  min-width: 0;
+}
+
+/* Keep dense forms usable on narrow phones without changing desktop layouts. */
+@media (max-width: 639px) {
+  .grid.grid-cols-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Layout */

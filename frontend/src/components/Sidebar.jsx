@@ -220,7 +220,7 @@ const Sidebar = () => {
     return (
         <ShadcnSidebar
             collapsible="icon"
-            className="border border-white/10 bg-[#2f343d] text-white shadow-soft rounded-3xl m-6 overflow-hidden transition-[width,left,right] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+            className="overflow-hidden border border-white/10 bg-[#2f343d] text-white shadow-soft md:rounded-r-3xl transition-[width,left,right] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
             onMouseEnter={handleSidebarMouseEnter}
             onMouseLeave={handleSidebarMouseLeave}
         >

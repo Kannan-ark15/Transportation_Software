@@ -2,10 +2,10 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 const Table = React.forwardRef(({ className, ...props }, ref) => (
-    <div className="relative w-full overflow-auto rounded-2xl border border-border/60 bg-card shadow-soft">
+    <div className="relative w-full max-w-full overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-2xl border border-border/60 bg-card shadow-soft">
         <table
             ref={ref}
-            className={cn("w-full caption-bottom text-sm", className)}
+            className={cn("min-w-max w-full caption-bottom text-sm", className)}
             {...props} />
     </div>
 ))

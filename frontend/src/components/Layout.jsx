@@ -5,21 +5,15 @@ import { Search, Bell, Settings, Menu } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { SidebarProvider, SidebarTrigger, SidebarInset, useSidebar } from "@/components/ui/sidebar";
+import { SidebarProvider, SidebarTrigger, SidebarInset } from "@/components/ui/sidebar";
 
 const LayoutContent = ({ children }) => {
-    const { state } = useSidebar();
-    const isCollapsed = state === "collapsed";
-
     return (
         <SidebarInset
-            className="flex flex-col min-h-screen transition-all duration-300 ease-in-out bg-transparent"
-            style={{
-                paddingLeft: isCollapsed ? '100px' : '225px'
-            }}
+            className="min-w-0 w-full flex flex-col min-h-screen bg-transparent"
         >
-            <header className="sticky top-4 z-40 mx-4 mt-4 md:mx-8 md:mt-6 rounded-full bg-white/70 backdrop-blur-md border border-border/60 px-6 h-14 flex items-center justify-between shadow-soft">
-                <div className="flex items-center gap-4 flex-1">
+            <header className="sticky top-2 z-40 mx-3 mt-3 flex h-14 max-w-full items-center justify-between rounded-full border border-border/60 bg-white/70 px-3 shadow-soft backdrop-blur-md sm:top-4 sm:mx-6 sm:mt-5 sm:px-5 lg:mx-8 lg:mt-6 lg:px-6">
+                <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
                     <SidebarTrigger className="text-muted-foreground hover:text-foreground" />
 
                     <div className="relative max-w-md w-full hidden sm:block">
@@ -47,7 +41,7 @@ const LayoutContent = ({ children }) => {
                 </div>
             </header>
 
-            <main className="p-8 pt-6 flex-1">
+            <main className="min-w-0 w-full flex-1 overflow-x-hidden p-3 pt-4 sm:p-5 sm:pt-5 lg:p-8 lg:pt-6">
                 {children}
             </main>
         </SidebarInset>
