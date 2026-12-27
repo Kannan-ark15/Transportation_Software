@@ -32,10 +32,17 @@ const fetchVehicle = async (client, vehicleId) => {
     return result.rows[0] || null;
 };
 
-const calculateDedicatedVoucherPayable = (sumIfas, commissionPercent) => {
+const calculateDedicatedVoucherPayable = (sumIfas, commissionPercent, driverLoadingAdvance, fuelAmount) => {
     const normalizedSumIfas = toNumber(sumIfas, 0);
     const normalizedCommissionPercent = toNumber(commissionPercent, 6);
-    return Number((normalizedSumIfas - ((normalizedSumIfas * normalizedCommissionPercent) / 100)).toFixed(2));
+    const normalizedDriverLoadingAdvance = toNumber(driverLoadingAdvance, 0);
+    const normalizedFuelAmount = toNumber(fuelAmount, 0);
+    return Number((
+        normalizedSumIfas
+        - ((normalizedSumIfas * normalizedCommissionPercent) / 100)
+        - normalizedDriverLoadingAdvance
+        - normalizedFuelAmount
+    ).toFixed(2));
 };
 
 const fetchDedicatedVehicleGroupInfo = async (client, anchorLoadingAdvanceId, excludePaymentId = null) => {
@@ -76,7 +83,9 @@ const fetchDedicatedVehicleGroupInfo = async (client, anchorLoadingAdvanceId, ex
                  WHERE lai.loading_advance_id = la.id),
                 0
             )::DECIMAL(12,2) AS sum_ifas,
-            COALESCE(la.commission_pct, 6)::DECIMAL(12,4) AS commission_pct
+            COALESCE(la.commission_pct, 6)::DECIMAL(12,4) AS commission_pct,
+            COALESCE(la.driver_loading_advance, 0)::DECIMAL(12,2) AS driver_loading_advance,
+            COALESCE(la.fuel_amount, 0)::DECIMAL(12,2) AS fuel_amount
          FROM acknowledgements a
          JOIN loading_advances la ON la.id = a.loading_advance_id
          JOIN owners o ON (
@@ -110,10 +119,15 @@ const fetchDedicatedVehicleGroupInfo = async (client, anchorLoadingAdvanceId, ex
 
     if (result.rows.length === 0) return null;
 
-    const amount = Number(result.rows.reduce(
-        (sum, row) => sum + calculateDedicatedVoucherPayable(row.sum_ifas, row.commission_pct),
+    const amount = Math.floor(Number(result.rows.reduce(
+        (sum, row) => sum + calculateDedicatedVoucherPayable(
+            row.sum_ifas,
+            row.commission_pct,
+            row.driver_loading_advance,
+            row.fuel_amount
+        ),
         0
-    ).toFixed(2));
+    ).toFixed(2)));
     const vehicleIds = [...new Set(result.rows.map(row => Number(row.vehicle_id)).filter(Number.isInteger))];
 
     return {
@@ -640,6 +654,8 @@ const getCashbookMeta = async (req, res, next) => {
                             0
                         )::DECIMAL(12,2) AS sum_ifas,
                         COALESCE(la.commission_pct, 6)::DECIMAL(12,4) AS commission_pct,
+                        COALESCE(la.driver_loading_advance, 0)::DECIMAL(12,2) AS driver_loading_advance,
+                        COALESCE(la.fuel_amount, 0)::DECIMAL(12,2) AS fuel_amount,
                         la.created_at
                     FROM acknowledgements a
                     JOIN loading_advances la ON la.id = a.loading_advance_id
@@ -676,7 +692,12 @@ const getCashbookMeta = async (req, res, next) => {
                     rv.vehicle_id,
                     rv.vehicle_number,
                     SUM(rv.sum_ifas)::DECIMAL(12,2) AS sum_ifas,
-                    SUM(ROUND(rv.sum_ifas - ((rv.sum_ifas * rv.commission_pct) / 100), 2))::DECIMAL(12,2) AS settlement_balance,
+                    FLOOR(SUM(
+                        rv.sum_ifas
+                        - ((rv.sum_ifas * rv.commission_pct) / 100)
+                        - rv.driver_loading_advance
+                        - rv.fuel_amount
+                    ))::DECIMAL(12,2) AS settlement_balance,
                     MAX(rv.created_at) AS created_at,
                     FALSE AS settled,
                     ARRAY[rv.vehicle_id]::INTEGER[] AS vehicle_ids,
@@ -686,7 +707,12 @@ const getCashbookMeta = async (req, res, next) => {
                     $2::VARCHAR AS reference_record_type
                 FROM remaining_vouchers rv
                 GROUP BY rv.owner_id, rv.owner_name, rv.owner_type, rv.vehicle_id, rv.vehicle_number
-                HAVING SUM(ROUND(rv.sum_ifas - ((rv.sum_ifas * rv.commission_pct) / 100), 2)) > 0
+                HAVING FLOOR(SUM(
+                    rv.sum_ifas
+                    - ((rv.sum_ifas * rv.commission_pct) / 100)
+                    - rv.driver_loading_advance
+                    - rv.fuel_amount
+                )) > 0
                 ORDER BY MAX(rv.created_at) DESC, rv.vehicle_number ASC`,
                 [READY_STATUS, VEHICLE_GROUP_REFERENCE_TYPE]
             ),

@@ -39,7 +39,9 @@ const getReadyVouchers = async (req, res, next) => {
                     la.sum_ifas,
                     (SELECT SUM(lai.ifa_amount) FROM loading_advance_invoices lai WHERE lai.loading_advance_id = la.id),
                     0
-                 )::DECIMAL(12,2) AS sum_ifas
+                 )::DECIMAL(12,2) AS sum_ifas,
+                COALESCE(la.driver_loading_advance, 0)::DECIMAL(12,2) AS driver_loading_advance,
+                COALESCE(la.fuel_amount, 0)::DECIMAL(12,2) AS fuel_amount
              FROM acknowledgements a
              JOIN loading_advances la ON la.id = a.loading_advance_id
              JOIN owners o ON (
@@ -79,7 +81,6 @@ const getAllSettlements = async (req, res, next) => {
         const result = await pool.query(
              `SELECT
                 s.*,
-                s.commission_amount AS total_deductions,
                 COALESCE(string_agg(DISTINCT sv.vehicle_number, ', ' ORDER BY sv.vehicle_number), '') AS vehicle_numbers,
                 COALESCE(string_agg(sv.voucher_number, ', ' ORDER BY sv.voucher_number), '') AS voucher_numbers
              FROM dedicated_market_settlements s
@@ -156,7 +157,9 @@ const createSettlement = async (req, res, next) => {
                     la.sum_ifas,
                     (SELECT SUM(lai.ifa_amount) FROM loading_advance_invoices lai WHERE lai.loading_advance_id = la.id),
                     0
-                )::DECIMAL(12,2) AS sum_ifas
+                )::DECIMAL(12,2) AS sum_ifas,
+                COALESCE(la.driver_loading_advance, 0)::DECIMAL(12,2) AS driver_loading_advance,
+                COALESCE(la.fuel_amount, 0)::DECIMAL(12,2) AS fuel_amount
              FROM acknowledgements a
              JOIN loading_advances la ON la.id = a.loading_advance_id
              LEFT JOIN vehicles v ON v.vehicle_no = la.vehicle_registration_number
@@ -186,7 +189,9 @@ const createSettlement = async (req, res, next) => {
         try {
             calculated = calculateDedicatedSettlement({
                 sumIfas: voucherRes.rows.reduce((sum, row) => sum + toNumber(row.sum_ifas), 0),
-                commissionAmount: commission_amount
+                commissionAmount: commission_amount,
+                driverLoadingAdvance: voucherRes.rows.reduce((sum, row) => sum + toNumber(row.driver_loading_advance), 0),
+                fuelAmount: voucherRes.rows.reduce((sum, row) => sum + toNumber(row.fuel_amount), 0)
             });
         } catch (error) {
             return res.status(400).json({ success: false, message: error.message });
@@ -195,10 +200,19 @@ const createSettlement = async (req, res, next) => {
         const {
             sumIfas,
             commissionAmount: safeCommissionAmount,
+            driverLoadingAdvance,
+            fuelAmount,
             totalDeductions,
             settlementBalance,
             commissionPercent
         } = calculated;
+
+        if (settlementBalance <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: 'Dedicated Owner Payable must be greater than zero after deductions'
+            });
+        }
 
         await client.query('BEGIN');
         inTx = true;
@@ -206,8 +220,9 @@ const createSettlement = async (req, res, next) => {
         const settlementRes = await client.query(
             `INSERT INTO dedicated_market_settlements
                 (owner_id, owner_name, owner_type, cash_bank, bank_name, branch, account_no, ifsc_code,
-                 sum_ifas, commission_percent, commission_amount, settlement_balance, settled, settled_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, NULL)
+                 sum_ifas, commission_percent, commission_amount, driver_loading_advance, fuel_amount,
+                 total_deductions, settlement_balance, settled, settled_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16, NULL)
              RETURNING *`,
             [
                 owner.id,
@@ -221,6 +236,9 @@ const createSettlement = async (req, res, next) => {
                 sumIfas,
                 commissionPercent,
                 safeCommissionAmount,
+                driverLoadingAdvance,
+                fuelAmount,
+                totalDeductions,
                 settlementBalance,
                 false
             ]
@@ -229,8 +247,9 @@ const createSettlement = async (req, res, next) => {
         const settlement = settlementRes.rows[0];
         settlement.total_deductions = totalDeductions;
         const voucherInsert = `INSERT INTO dedicated_market_settlement_vouchers
-            (settlement_id, acknowledgement_id, loading_advance_id, vehicle_number, voucher_number, sum_ifas, commission_amount, final_balance)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`;
+            (settlement_id, acknowledgement_id, loading_advance_id, vehicle_number, voucher_number, sum_ifas,
+             commission_amount, driver_loading_advance, fuel_amount, total_deductions, final_balance)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`;
 
         let allocatedCommission = 0;
         let totalFinalBalance = 0;
@@ -244,7 +263,13 @@ const createSettlement = async (req, res, next) => {
                 ? remainingCommission
                 : Math.max(0, Math.min(remainingCommission, proportionalCommission));
             allocatedCommission = Number((allocatedCommission + voucherCommission).toFixed(2));
-            const voucherFinal = Number((voucherSumIfa - voucherCommission).toFixed(2));
+            const voucherDriverLoadingAdvance = Number(toNumber(voucher.driver_loading_advance).toFixed(2));
+            const voucherFuelAmount = Number(toNumber(voucher.fuel_amount).toFixed(2));
+            const voucherDeductions = Number((voucherCommission + voucherDriverLoadingAdvance + voucherFuelAmount).toFixed(2));
+            // Retain the exact rounded-down settlement total across all voucher snapshots.
+            const voucherFinal = index === voucherRes.rows.length - 1
+                ? Number((settlementBalance - totalFinalBalance).toFixed(2))
+                : Number((voucherSumIfa - voucherDeductions).toFixed(2));
             totalFinalBalance += voucherFinal;
             await client.query(voucherInsert, [
                 settlement.id,
@@ -254,19 +279,16 @@ const createSettlement = async (req, res, next) => {
                 voucher.voucher_number,
                 voucherSumIfa,
                 voucherCommission,
+                voucherDriverLoadingAdvance,
+                voucherFuelAmount,
+                voucherDeductions,
                 voucherFinal
             ]);
         }
 
         const roundedTotalFinalBalance = Number(totalFinalBalance.toFixed(2));
         if (roundedTotalFinalBalance !== settlementBalance) {
-            await client.query(
-                `UPDATE dedicated_market_settlements
-                 SET settlement_balance = $2
-                 WHERE id = $1`,
-                [settlement.id, roundedTotalFinalBalance]
-            );
-            settlement.settlement_balance = roundedTotalFinalBalance;
+            throw new Error('Dedicated Owner Payable allocation does not match the settlement balance');
         }
 
         const primaryVehicle = voucherRes.rows[0];

@@ -345,6 +345,9 @@ CREATE TABLE IF NOT EXISTS dedicated_market_settlements (
     sum_ifas DECIMAL(12, 2) NOT NULL DEFAULT 0,
     commission_percent DECIMAL(6, 4) NOT NULL DEFAULT 6,
     commission_amount DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    driver_loading_advance DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    fuel_amount DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    total_deductions DECIMAL(12, 2) NOT NULL DEFAULT 0,
     settlement_balance DECIMAL(12, 2) NOT NULL DEFAULT 0,
     settled BOOLEAN NOT NULL DEFAULT FALSE,
     settled_at TIMESTAMP WITH TIME ZONE,
@@ -361,6 +364,9 @@ CREATE TABLE IF NOT EXISTS dedicated_market_settlement_vouchers (
     voucher_number VARCHAR(20) NOT NULL,
     sum_ifas DECIMAL(12, 2) NOT NULL DEFAULT 0,
     commission_amount DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    driver_loading_advance DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    fuel_amount DECIMAL(12, 2) NOT NULL DEFAULT 0,
+    total_deductions DECIMAL(12, 2) NOT NULL DEFAULT 0,
     final_balance DECIMAL(12, 2) NOT NULL DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );

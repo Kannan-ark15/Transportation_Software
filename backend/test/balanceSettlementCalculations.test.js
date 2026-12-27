@@ -5,22 +5,31 @@ const {
     calculateOwnVehicleDriverBalance
 } = require('../utils/balanceSettlementCalculations');
 
-test('Dedicated/Market defaults commission and total deductions to six percent', () => {
+test('Dedicated/Market deducts commission, driver advance, and fuel amount', () => {
     assert.deepEqual(calculateDedicatedSettlement({ sumIfas: 1000 }), {
         sumIfas: 1000,
         commissionAmount: 60,
+        driverLoadingAdvance: 0,
+        fuelAmount: 0,
         totalDeductions: 60,
         settlementBalance: 940,
         commissionPercent: 6
     });
 });
 
-test('Dedicated/Market keeps an explicitly edited commission consistent', () => {
-    assert.deepEqual(calculateDedicatedSettlement({ sumIfas: 1234.56, commissionAmount: 74.07 }), {
+test('Dedicated/Market rounds Dedicated Owner Payable down to the lower rupee', () => {
+    assert.deepEqual(calculateDedicatedSettlement({
         sumIfas: 1234.56,
         commissionAmount: 74.07,
-        totalDeductions: 74.07,
-        settlementBalance: 1160.49,
+        driverLoadingAdvance: 100,
+        fuelAmount: 50.5
+    }), {
+        sumIfas: 1234.56,
+        commissionAmount: 74.07,
+        driverLoadingAdvance: 100,
+        fuelAmount: 50.5,
+        totalDeductions: 224.57,
+        settlementBalance: 1009,
         commissionPercent: 5.9997
     });
 });

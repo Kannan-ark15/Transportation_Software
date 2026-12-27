@@ -34,8 +34,15 @@ const calculateOwnVehicleDriverBalance = ({
     );
 };
 
-const calculateDedicatedSettlement = ({ sumIfas, commissionAmount } = {}) => {
+const calculateDedicatedSettlement = ({
+    sumIfas,
+    commissionAmount,
+    driverLoadingAdvance = 0,
+    fuelAmount = 0
+} = {}) => {
     const normalizedSumIfas = roundCurrency(sumIfas);
+    const normalizedDriverLoadingAdvance = roundCurrency(driverLoadingAdvance);
+    const normalizedFuelAmount = roundCurrency(fuelAmount);
     const defaultCommissionAmount = roundCurrency((normalizedSumIfas * 6) / 100);
     const hasRequestedCommission = commissionAmount !== undefined
         && commissionAmount !== null
@@ -56,11 +63,25 @@ const calculateDedicatedSettlement = ({ sumIfas, commissionAmount } = {}) => {
         throw new Error('Commission amount cannot exceed sum of IFAs');
     }
 
+    if (!Number.isFinite(normalizedDriverLoadingAdvance) || normalizedDriverLoadingAdvance < 0) {
+        throw new Error('Driver Loading Advance must be a valid non-negative amount');
+    }
+    if (!Number.isFinite(normalizedFuelAmount) || normalizedFuelAmount < 0) {
+        throw new Error('Fuel Amount must be a valid non-negative amount');
+    }
+
+    const totalDeductions = roundCurrency(
+        safeCommissionAmount + normalizedDriverLoadingAdvance + normalizedFuelAmount
+    );
+
     return {
         sumIfas: normalizedSumIfas,
         commissionAmount: safeCommissionAmount,
-        totalDeductions: safeCommissionAmount,
-        settlementBalance: roundCurrency(normalizedSumIfas - safeCommissionAmount),
+        driverLoadingAdvance: normalizedDriverLoadingAdvance,
+        fuelAmount: normalizedFuelAmount,
+        totalDeductions,
+        // Dedicated Owner Payable is always rounded down to the lower rupee.
+        settlementBalance: Math.floor(normalizedSumIfas - totalDeductions),
         commissionPercent: normalizedSumIfas > 0
             ? Number(((safeCommissionAmount / normalizedSumIfas) * 100).toFixed(4))
             : 6

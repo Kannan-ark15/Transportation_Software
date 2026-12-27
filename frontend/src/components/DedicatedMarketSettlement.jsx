@@ -74,26 +74,39 @@ const DedicatedMarketSettlement = () => {
     const [commissionAmount, setCommissionAmount] = useState('0.00');
     const [commissionTouched, setCommissionTouched] = useState(false);
 
-    const finalBalance = useMemo(
-        () => Number((sumIfas - (Number(commissionAmount) || 0)).toFixed(2)),
-        [sumIfas, commissionAmount]
+    const driverLoadingAdvance = useMemo(
+        () => selectedVouchers.reduce((sum, row) => sum + (Number(row.driver_loading_advance) || 0), 0),
+        [selectedVouchers]
     );
 
-    // The settlement specification has no separate owner deduction field;
-    // commission is therefore the complete settlement deduction.
+    const fuelAmount = useMemo(
+        () => selectedVouchers.reduce((sum, row) => sum + (Number(row.fuel_amount) || 0), 0),
+        [selectedVouchers]
+    );
+
     const totalDeductions = useMemo(
-        () => Number((Number(commissionAmount) || 0).toFixed(2)),
-        [commissionAmount]
+        () => Number((
+            (Number(commissionAmount) || 0)
+            + driverLoadingAdvance
+            + fuelAmount
+        ).toFixed(2)),
+        [commissionAmount, driverLoadingAdvance, fuelAmount]
+    );
+
+    const finalBalance = useMemo(
+        () => Math.floor(sumIfas - totalDeductions),
+        [sumIfas, totalDeductions]
     );
 
     const commissionByVoucher = useMemo(() => {
         const result = {};
         let allocated = 0;
+        const totalCommission = Number(commissionAmount) || 0;
         selectedVouchers.forEach((row, index) => {
             const rowSum = Number(row.sum_ifas) || 0;
-            const remaining = Number((totalDeductions - allocated).toFixed(2));
+            const remaining = Number((totalCommission - allocated).toFixed(2));
             const proportional = sumIfas > 0
-                ? Number(((rowSum / sumIfas) * totalDeductions).toFixed(2))
+                ? Number(((rowSum / sumIfas) * totalCommission).toFixed(2))
                 : 0;
             const amount = index === selectedVouchers.length - 1
                 ? remaining
@@ -102,7 +115,7 @@ const DedicatedMarketSettlement = () => {
             allocated = Number((allocated + amount).toFixed(2));
         });
         return result;
-    }, [selectedVouchers, sumIfas, totalDeductions]);
+    }, [selectedVouchers, sumIfas, commissionAmount]);
 
     useEffect(() => {
         if (!commissionTouched) {
@@ -217,6 +230,7 @@ const DedicatedMarketSettlement = () => {
         if (!Number.isFinite(numericCommission)) return 'Commission amount must be a valid number';
         if (numericCommission < 0) return 'Commission cannot be negative';
         if (numericCommission > sumIfas) return 'Commission cannot exceed Sum of all IFAs';
+        if (finalBalance <= 0) return 'Dedicated Owner Payable must be greater than zero after deductions';
         return '';
     };
 
@@ -390,12 +404,14 @@ const DedicatedMarketSettlement = () => {
                                         <TableHead>Voucher Number</TableHead>
                                         <TableHead>Sum of IFAs</TableHead>
                                         <TableHead>Commission Amount</TableHead>
+                                        <TableHead>Driver Loading Advance</TableHead>
+                                        <TableHead>Fuel Amount</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
                                     {filteredReadyVouchers.length === 0 ? (
                                         <TableRow>
-                                            <TableCell colSpan={5} className="text-center text-sm text-slate-400 py-6">
+                                            <TableCell colSpan={7} className="text-center text-sm text-slate-400 py-6">
                                                 No ready-for-settlement vouchers available for this owner.
                                             </TableCell>
                                         </TableRow>
@@ -417,6 +433,8 @@ const DedicatedMarketSettlement = () => {
                                                         ? '-'
                                                         : commissionByVoucher[row.acknowledgement_id].toFixed(2)}
                                                 </TableCell>
+                                                <TableCell>{Number(row.driver_loading_advance || 0).toFixed(2)}</TableCell>
+                                                <TableCell>{Number(row.fuel_amount || 0).toFixed(2)}</TableCell>
                                             </TableRow>
                                         ))
                                     )}
@@ -424,7 +442,7 @@ const DedicatedMarketSettlement = () => {
                             </Table>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4">
                             <div className="space-y-1">
                                 <Label>Sum of all IFAs</Label>
                                 <Input disabled value={sumIfas.toFixed(2)} />
@@ -443,15 +461,19 @@ const DedicatedMarketSettlement = () => {
                                 />
                             </div>
                             <div className="space-y-1">
+                                <Label>Driver Loading Advance</Label>
+                                <Input disabled value={driverLoadingAdvance.toFixed(2)} />
+                            </div>
+                            <div className="space-y-1">
+                                <Label>Fuel Amount</Label>
+                                <Input disabled value={fuelAmount.toFixed(2)} />
+                            </div>
+                            <div className="space-y-1">
                                 <Label>Total Deductions</Label>
                                 <Input disabled value={totalDeductions.toFixed(2)} />
                             </div>
                             <div className="space-y-1">
-                                <Label>Final Balance</Label>
-                                <Input disabled value={finalBalance.toFixed(2)} />
-                            </div>
-                            <div className="space-y-1">
-                                <Label>Settlement Balance</Label>
+                                <Label>Dedicated Owner Payable (Rounded Down)</Label>
                                 <Input disabled value={finalBalance.toFixed(2)} />
                             </div>
                         </div>
@@ -481,7 +503,7 @@ const DedicatedMarketSettlement = () => {
                 }}
                 selectedVouchers={selectedVouchers}
                 amount={finalBalance}
-                amountLabel="Total Amount to be Settled"
+                amountLabel="Dedicated Owner Payable"
                 submitting={submitting}
                 onConfirm={handleSettled}
             />
