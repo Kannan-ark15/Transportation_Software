@@ -53,6 +53,7 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { cn } from '@/lib/utils';
+import { DialogStepControls } from '@/components/ui/dialog-steps';
 import { showAlert, showConfirm } from '@/lib/dialogService';
 import { normalizeStringFields, normalizeWhitespace } from '../utils/textNormalization';
 
@@ -89,6 +90,7 @@ const OwnerList = () => {
 
     const [modalOpen, setModalOpen] = useState(false);
     const [modalMode, setModalMode] = useState('add');
+    const [modalStep, setModalStep] = useState(0);
     const [selectedOwner, setSelectedOwner] = useState(null);
     const [submitting, setSubmitting] = useState(false);
 
@@ -171,6 +173,7 @@ const OwnerList = () => {
 
     const handleOpenModal = (mode, owner = null) => {
         if (mode === 'edit' && !isHofLogin()) return;
+        setModalStep(0);
         setModalMode(mode);
         setSelectedOwner(owner);
         setFormErrors({});
@@ -213,14 +216,24 @@ const OwnerList = () => {
         }
 
         setFormErrors(errors);
-        return Object.keys(errors).length === 0;
+        return errors;
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         const normalizedFormData = normalizeStringFields(formData, Object.keys(createEmptyOwnerForm()));
         setFormData(normalizedFormData);
-        if (!validate(normalizedFormData)) return;
+        const validationErrors = validate(normalizedFormData);
+        if (Object.keys(validationErrors).length > 0) {
+            if (['owner_type', 'owner_name', 'pan_no', 'aadhar_no', 'gst_no'].some(field => validationErrors[field])) {
+                setModalStep(0);
+            } else if (['company_address', 'place', 'contact_no'].some(field => validationErrors[field])) {
+                setModalStep(1);
+            } else if (['bank_name', 'branch', 'account_no', 'ifsc_code'].some(field => validationErrors[field])) {
+                setModalStep(2);
+            }
+            return;
+        }
 
         try {
             setSubmitting(true);
@@ -448,7 +461,7 @@ const OwnerList = () => {
             </Card>
 
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent className="sm:max-w-[800px] max-h-[90vh] overflow-y-auto">
+                <DialogContent className="sm:max-w-[860px]">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-xl font-bold">
                             {modalMode === 'add' ? <Plus className="w-5 h-5 text-blue-600" /> : modalMode === 'edit' ? <Edit className="w-5 h-5 text-amber-600" /> : <Eye className="w-5 h-5 text-blue-600" />}
@@ -456,13 +469,13 @@ const OwnerList = () => {
                         </DialogTitle>
                     </DialogHeader>
 
-                    <form onSubmit={handleSubmit} className="space-y-8 py-4 px-1">
-                        <fieldset disabled={modalMode === 'view'} className="space-y-8">
-                            <div className="space-y-4">
+                    <form onSubmit={handleSubmit} className="space-y-3 py-2 px-1">
+                        {modalStep === 0 && <fieldset disabled={modalMode === 'view'} className="space-y-3">
+                            <div className="space-y-3">
                                 <h4 className="text-sm font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
                                     <UserCircle className="w-4 h-4" /> Owner Information
                                 </h4>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div className="space-y-2">
                                         <Label className="required">Owner Type</Label>
                                         <Select value={formData.owner_type} onValueChange={val => setFormData({ ...formData, owner_type: val })}>
@@ -496,7 +509,7 @@ const OwnerList = () => {
                                     </p>
                                 )}
 
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                     <div className="space-y-2">
                                         <Label htmlFor="pan_no" className={cn(!isMarketOwner && "required")}>
                                             PAN Number{isMarketOwner ? ' (Optional)' : ''}
@@ -539,14 +552,14 @@ const OwnerList = () => {
                                     </div>
                                 </div>
                             </div>
+                        </fieldset>}
 
-                            <Separator />
-
-                            <div className="space-y-4">
+                        {modalStep === 1 && <fieldset disabled={modalMode === 'view'} className="space-y-3">
+                            <div className="space-y-3">
                                 <h4 className="text-sm font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
                                     <MapPin className="w-4 h-4" /> Contact & Address
                                 </h4>
-                                <div className="space-y-4">
+                                <div className="space-y-3">
                                     <div className="space-y-2">
                                         <Label htmlFor="company_address" className={cn(!isMarketOwner && "required")}>
                                             Company Address{isMarketOwner ? ' (Optional)' : ''}
@@ -559,7 +572,7 @@ const OwnerList = () => {
                                         />
                                         {formErrors.company_address && <p className="text-[10px] text-red-500">{formErrors.company_address}</p>}
                                     </div>
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                         <div className="space-y-2">
                                             <Label htmlFor="place" className={cn(!isMarketOwner && "required")}>
                                                 Place / City{isMarketOwner ? ' (Optional)' : ''}
@@ -581,14 +594,14 @@ const OwnerList = () => {
                                     </div>
                                 </div>
                             </div>
+                        </fieldset>}
 
-                            <Separator />
-
-                            <div className="space-y-4">
+                        {modalStep === 2 && <fieldset disabled={modalMode === 'view'} className="space-y-3">
+                            <div className="space-y-3">
                                 <h4 className="text-sm font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
                                     <CreditCard className="w-4 h-4" /> Bank Account Details
                                 </h4>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div className="space-y-2">
                                         <Label htmlFor="bank_name" className={cn(!isMarketOwner && "required")}>
                                             Bank Name{isMarketOwner ? ' (Optional)' : ''}
@@ -604,7 +617,7 @@ const OwnerList = () => {
                                         {formErrors.branch && <p className="text-[10px] text-red-500">{formErrors.branch}</p>}
                                     </div>
                                 </div>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div className="space-y-2">
                                         <Label htmlFor="account_no" className={cn(!isMarketOwner && "required")}>
                                             Account Number{isMarketOwner ? ' (Optional)' : ''}
@@ -621,10 +634,10 @@ const OwnerList = () => {
                                     </div>
                                 </div>
                             </div>
+                        </fieldset>}
 
-                            <Separator />
-
-                            <div className="flex items-center justify-between pb-4">
+                        {modalStep === 3 && <fieldset disabled={modalMode === 'view'} className="space-y-3">
+                            <div className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-4 py-3">
                                 <div className="space-y-1">
                                     <Label className="text-base font-bold text-slate-900">Owner Status</Label>
                                     <p className="text-sm text-slate-500">Enable or disable this owner for new operations.</p>
@@ -639,13 +652,15 @@ const OwnerList = () => {
                                     />
                                 </div>
                             </div>
-                        </fieldset>
+                        </fieldset>}
 
-                        <DialogFooter className="pt-8 border-t border-slate-100 flex items-center justify-between">
-                            <div className="text-[10px] text-slate-400 font-medium">
-                                * Information will be verified as per provided documents.
-                            </div>
-                            <div className="flex gap-3">
+                        <DialogFooter className="pt-1">
+                            <DialogStepControls
+                                step={modalStep}
+                                steps={['Owner information', 'Contact & address', 'Bank details', 'Owner status']}
+                                onStepChange={setModalStep}
+                                viewOnly={modalMode === 'view'}
+                            >
                                 <Button type="button" variant="outline" onClick={() => setModalOpen(false)} disabled={submitting}>
                                     {modalMode === 'view' ? 'Close' : 'Cancel'}
                                 </Button>
@@ -654,7 +669,7 @@ const OwnerList = () => {
                                         type="submit"
                                         disabled={submitting}
                                         className={cn(
-                                            "min-w-[150px] shadow-lg",
+                                            "min-w-[120px] shadow-lg",
                                             modalMode === 'edit' ? "bg-amber-600 hover:bg-amber-700 shadow-amber-200" : "bg-blue-600 hover:bg-blue-700 shadow-blue-200"
                                         )}
                                     >
@@ -662,7 +677,7 @@ const OwnerList = () => {
                                         {modalMode === 'add' ? 'Create Owner' : 'Save Changes'}
                                     </Button>
                                 )}
-                            </div>
+                            </DialogStepControls>
                         </DialogFooter>
                     </form>
                 </DialogContent>

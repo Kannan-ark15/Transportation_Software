@@ -44,6 +44,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from '@/lib/utils';
 import { showAlert, showConfirm } from '@/lib/dialogService';
+import { DialogStepControls } from '@/components/ui/dialog-steps';
 
 const CompanyList = () => {
     const [companies, setCompanies] = useState([]);
@@ -58,6 +59,7 @@ const CompanyList = () => {
     const [itemsPerPage, setItemsPerPage] = useState(10);
 
     const [modalOpen, setModalOpen] = useState(false);
+    const [modalStep, setModalStep] = useState(0);
     const [modalMode, setModalMode] = useState('add');
     const [selectedCompany, setSelectedCompany] = useState(null);
     const [viewModalOpen, setViewModalOpen] = useState(false);
@@ -142,6 +144,7 @@ const CompanyList = () => {
         if (mode === 'edit' && !isHofLogin()) return;
         setModalMode(mode);
         setSelectedCompany(company);
+        setModalStep(0);
         setFormErrors({});
         if (company) {
             setFormData({
@@ -183,11 +186,17 @@ const CompanyList = () => {
         if (!formData.email_id.trim()) errors.email_id = 'Required';
 
         setFormErrors(errors);
+        if (Object.keys(errors).some(field => ['company_name', 'place', 'company_address_1'].includes(field))) {
+            setModalStep(0);
+        } else if (Object.keys(errors).length) {
+            setModalStep(1);
+        }
         return Object.keys(errors).length === 0;
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (modalStep !== 1) return;
         if (!validate()) return;
 
         try {
@@ -419,7 +428,7 @@ const CompanyList = () => {
             </Card >
 
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
+                <DialogContent className="sm:max-w-[820px]">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-xl font-bold">
                             {modalMode === 'add' ? <Plus className="w-5 h-5 text-blue-600" /> : <Edit className="w-5 h-5 text-amber-600" />}
@@ -427,8 +436,9 @@ const CompanyList = () => {
                         </DialogTitle>
                     </DialogHeader>
 
-                    <form onSubmit={handleSubmit} className="space-y-6 py-4">
-                        <div className="grid grid-cols-2 gap-4">
+                    <form onSubmit={handleSubmit} className="space-y-3 py-2">
+                        {modalStep === 0 && <>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="space-y-2">
                                 <Label htmlFor="company_name" className="required flex items-center gap-2">
                                     <Building2 className="w-3 h-3 text-slate-400" /> Company Name
@@ -459,8 +469,8 @@ const CompanyList = () => {
                             </div>
                         </div>
 
-                        <div className="space-y-4">
-                            <div className="space-y-2">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div className="space-y-1.5">
                                 <Label htmlFor="address1" className="required flex items-center gap-2">
                                     <FileText className="w-3 h-3 text-slate-400" /> Address Line 1
                                 </Label>
@@ -468,12 +478,12 @@ const CompanyList = () => {
                                     id="address1"
                                     value={formData.company_address_1}
                                     onChange={e => setFormData({ ...formData, company_address_1: e.target.value })}
-                                    className={cn("min-h-[80px]", formErrors.company_address_1 && "border-red-500")}
+                                    className={cn("min-h-[56px]", formErrors.company_address_1 && "border-red-500")}
                                     required
                                 />
                                 {formErrors.company_address_1 && <p className="text-xs text-red-500">{formErrors.company_address_1}</p>}
                             </div>
-                            <div className="space-y-2">
+                            <div className="space-y-1.5">
                                 <Label htmlFor="address2" className="flex items-center gap-2 text-slate-500">
                                     <FileText className="w-3 h-3 text-slate-300" /> Address Line 2 (Optional)
                                 </Label>
@@ -481,12 +491,13 @@ const CompanyList = () => {
                                     id="address2"
                                     value={formData.company_address_2}
                                     onChange={e => setFormData({ ...formData, company_address_2: e.target.value })}
-                                    className="min-h-[80px]"
+                                    className="min-h-[56px]"
                                 />
                             </div>
                         </div>
-
-                        <div className="grid grid-cols-2 gap-4">
+                        </>}
+                        {modalStep === 1 && <>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="space-y-2">
                                 <Label htmlFor="gst" className="required flex items-center gap-2">
                                     <Hash className="w-3 h-3 text-slate-400" /> GST Number
@@ -518,7 +529,7 @@ const CompanyList = () => {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="space-y-2">
                                 <Label htmlFor="contact" className="required flex items-center gap-2">
                                     <Phone className="w-3 h-3 text-slate-400" /> Contact Number
@@ -548,11 +559,9 @@ const CompanyList = () => {
                                 {formErrors.email_id && <p className="text-xs text-red-500">{formErrors.email_id}</p>}
                             </div>
                         </div>
-
-                        <DialogFooter className="pt-6 border-t border-slate-100">
-                            <Button type="button" variant="outline" onClick={() => setModalOpen(false)} disabled={submitting}>
-                                Cancel
-                            </Button>
+                        </>}
+                        <DialogStepControls step={modalStep} steps={['Company & address', 'Tax & contact']} onStepChange={setModalStep}>
+                            <Button type="button" variant="outline" onClick={() => setModalOpen(false)} disabled={submitting}>Cancel</Button>
                             <Button
                                 type="submit"
                                 disabled={submitting}
@@ -564,7 +573,7 @@ const CompanyList = () => {
                                 {submitting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                                 {modalMode === 'add' ? 'Register Company' : 'Update Profile'}
                             </Button>
-                        </DialogFooter>
+                        </DialogStepControls>
                     </form>
                 </DialogContent>
             </Dialog>

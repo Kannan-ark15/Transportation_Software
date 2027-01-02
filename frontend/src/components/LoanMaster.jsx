@@ -45,6 +45,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from '@/lib/utils';
 import { showConfirm } from '@/lib/dialogService';
+import { DialogStepControls } from '@/components/ui/dialog-steps';
 
 const FREQUENCY_OPTIONS = [
     'Monthly',
@@ -184,6 +185,8 @@ const LoanMaster = () => {
 
     const [modalOpen, setModalOpen] = useState(false);
     const [modalMode, setModalMode] = useState('add');
+    const [modalStep, setModalStep] = useState(0);
+    const [schedulePage, setSchedulePage] = useState(0);
     const [selectedLoan, setSelectedLoan] = useState(null);
     const [formData, setFormData] = useState(emptyForm);
     const [schedules, setSchedules] = useState([]);
@@ -271,6 +274,15 @@ const LoanMaster = () => {
 
         return { rows, totalDue: Number(totalDue.toFixed(2)) };
     }, [schedules, formData.loan_amount]);
+    const schedulePageSize = 4;
+    const schedulePageCount = Math.max(1, Math.ceil(computedSchedules.rows.length / schedulePageSize));
+    const visibleScheduleRows = computedSchedules.rows.slice(
+        schedulePage * schedulePageSize,
+        (schedulePage + 1) * schedulePageSize
+    );
+    useEffect(() => {
+        setSchedulePage((currentPage) => Math.min(currentPage, schedulePageCount - 1));
+    }, [schedulePageCount]);
 
     const filteredLoans = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -288,6 +300,8 @@ const LoanMaster = () => {
 
     const handleOpenModal = async (mode, loan = null) => {
         if (mode === 'edit' && !isHofLogin()) return;
+        setModalStep(0);
+        setSchedulePage(0);
         setModalMode(mode);
         setSelectedLoan(loan);
         setFormErrors({});
@@ -440,12 +454,25 @@ const LoanMaster = () => {
         }
 
         setFormErrors(errors);
-        return Object.keys(errors).length === 0;
+        return errors;
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!validate()) return;
+        const validationErrors = validate();
+        if (Object.keys(validationErrors).length > 0) {
+            const scheduleError = Object.keys(validationErrors).find((key) => /^(due_date|principal|interest)_\d+$/.test(key));
+            if (scheduleError) {
+                const rowIndex = Number(scheduleError.split('_').pop());
+                setSchedulePage(Math.floor(rowIndex / schedulePageSize));
+                setModalStep(1);
+            } else if (validationErrors.schedules) {
+                setModalStep(1);
+            } else {
+                setModalStep(0);
+            }
+            return;
+        }
 
         const payload = {
             bank_id: Number(formData.bank_id),
@@ -651,7 +678,7 @@ const LoanMaster = () => {
             </Card>
 
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent className="min-w-0 w-[96vw] max-w-[1200px] max-h-[90vh] overflow-y-auto overflow-x-hidden">
+                <DialogContent className="min-w-0 w-[96vw] max-w-[1200px]">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-xl font-bold">
                             {modalMode === 'add' ? <Plus className="w-5 h-5 text-blue-600" /> : modalMode === 'edit' ? <Edit className="w-5 h-5 text-amber-600" /> : <Eye className="w-5 h-5 text-blue-600" />}
@@ -659,8 +686,8 @@ const LoanMaster = () => {
                         </DialogTitle>
                     </DialogHeader>
 
-                    <form onSubmit={handleSubmit} className="space-y-8 py-4 px-1">
-                        <fieldset disabled={modalMode === 'view'} className="space-y-8">
+                    <form onSubmit={handleSubmit} className="space-y-3 py-2 px-1">
+                        {modalStep === 0 && <fieldset disabled={modalMode === 'view'} className="space-y-3">
                             <div className="space-y-4">
                                 <h4 className="text-sm font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
                                     <Landmark className="w-4 h-4" /> Loan Master Details
@@ -796,8 +823,9 @@ const LoanMaster = () => {
                                 </div>
                             </div>
 
-                            <Separator />
+                        </fieldset>}
 
+                        {modalStep === 1 && <fieldset disabled={modalMode === 'view'} className="space-y-3">
                             <div className="space-y-4">
                                 <div className="flex items-center justify-between flex-wrap gap-2">
                                     <h4 className="text-sm font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
@@ -847,74 +875,75 @@ const LoanMaster = () => {
                                         {formErrors.schedules}
                                     </div>
                                 )}
-                                <div className="rounded-md border border-slate-100 overflow-auto">
-                                    <Table>
-                                        <TableHeader className="bg-slate-50/60">
-                                            <TableRow>
-                                                <TableHead>Installment No</TableHead>
-                                                <TableHead>Due Date</TableHead>
-                                                <TableHead>Principal</TableHead>
-                                                <TableHead>Interest</TableHead>
-                                                <TableHead>Due Amount</TableHead>
-                                                <TableHead>Outstanding Principal</TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {computedSchedules.rows.length === 0 ? (
-                                                <TableRow>
-                                                    <TableCell colSpan={6} className="text-center text-sm text-slate-400 py-6">
-                                                        Enter total installments to generate schedule rows.
-                                                    </TableCell>
-                                                </TableRow>
-                                            ) : (
-                                                computedSchedules.rows.map((row, idx) => (
-                                                    <TableRow key={idx}>
-                                                        <TableCell>
-                                                            <Input disabled value={row.installment_number} className="bg-slate-50" />
-                                                        </TableCell>
-                                                        <TableCell>
-                                                            <Input
-                                                                type="date"
-                                                                value={row.due_date || ''}
-                                                                onChange={(e) => updateScheduleField(idx, 'due_date', e.target.value)}
-                                                                className={cn(formErrors[`due_date_${idx}`] && 'border-red-500')}
-                                                            />
-                                                        </TableCell>
-                                                        <TableCell>
-                                                            <Input
-                                                                type="number"
-                                                                step="0.01"
-                                                                value={row.principal}
-                                                                onChange={(e) => updateScheduleField(idx, 'principal', e.target.value)}
-                                                                className={cn(formErrors[`principal_${idx}`] && 'border-red-500')}
-                                                            />
-                                                        </TableCell>
-                                                        <TableCell>
-                                                            <Input
-                                                                type="number"
-                                                                step="0.01"
-                                                                value={row.interest}
-                                                                onChange={(e) => updateScheduleField(idx, 'interest', e.target.value)}
-                                                                className={cn(formErrors[`interest_${idx}`] && 'border-red-500')}
-                                                            />
-                                                        </TableCell>
-                                                        <TableCell>
-                                                            <Input disabled value={formatINR(row.due_amount)} className="bg-slate-50" />
-                                                        </TableCell>
-                                                        <TableCell>
-                                                            <Input disabled value={formatINR(row.outstanding_principal)} className="bg-slate-50" />
-                                                        </TableCell>
-                                                    </TableRow>
-                                                ))
-                                            )}
-                                        </TableBody>
-                                    </Table>
+                                <div className="space-y-2">
+                                    {visibleScheduleRows.length === 0 ? (
+                                        <div className="rounded-md border border-slate-100 px-3 py-5 text-center text-sm text-slate-400">
+                                            Enter total installments to generate schedule rows.
+                                        </div>
+                                    ) : visibleScheduleRows.map((row) => {
+                                        const idx = row.installment_number - 1;
+                                        return (
+                                            <div key={idx} className="grid grid-cols-2 gap-2 rounded-md border border-slate-100 p-2 sm:grid-cols-3 lg:grid-cols-6">
+                                                <div className="space-y-1">
+                                                    <Label>Installment {row.installment_number}</Label>
+                                                    <Input disabled value={row.installment_number} className="bg-slate-50" />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <Label>Due Date</Label>
+                                                    <Input
+                                                        type="date"
+                                                        value={row.due_date || ''}
+                                                        onChange={(e) => updateScheduleField(idx, 'due_date', e.target.value)}
+                                                        className={cn(formErrors[`due_date_${idx}`] && 'border-red-500')}
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <Label>Principal</Label>
+                                                    <Input
+                                                        type="number"
+                                                        step="0.01"
+                                                        value={row.principal}
+                                                        onChange={(e) => updateScheduleField(idx, 'principal', e.target.value)}
+                                                        className={cn(formErrors[`principal_${idx}`] && 'border-red-500')}
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <Label>Interest</Label>
+                                                    <Input
+                                                        type="number"
+                                                        step="0.01"
+                                                        value={row.interest}
+                                                        onChange={(e) => updateScheduleField(idx, 'interest', e.target.value)}
+                                                        className={cn(formErrors[`interest_${idx}`] && 'border-red-500')}
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <Label>Due Amount</Label>
+                                                    <Input disabled value={formatINR(row.due_amount)} className="bg-slate-50" />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <Label>Outstanding Principal</Label>
+                                                    <Input disabled value={formatINR(row.outstanding_principal)} className="bg-slate-50" />
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                    {computedSchedules.rows.length > schedulePageSize && (
+                                        <div className="flex items-center justify-between pt-1 text-xs text-slate-600">
+                                            <Button type="button" size="sm" variant="outline" disabled={schedulePage === 0} onClick={() => setSchedulePage((page) => page - 1)}>
+                                                Previous installments
+                                            </Button>
+                                            <span>Page {schedulePage + 1} of {schedulePageCount}</span>
+                                            <Button type="button" size="sm" variant="outline" disabled={schedulePage >= schedulePageCount - 1} onClick={() => setSchedulePage((page) => page + 1)}>
+                                                Next installments
+                                            </Button>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
-                        </fieldset>
+                        </fieldset>}
 
-                        <Separator />
-
+                        {modalStep === 2 && <fieldset disabled={modalMode === 'view'}>
                         <div className="space-y-2">
                             <h4 className="text-sm font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
                                 <Calculator className="w-4 h-4" /> Total Due
@@ -934,8 +963,15 @@ const LoanMaster = () => {
                                 </div>
                             </div>
                         </div>
+                        </fieldset>}
 
-                        <DialogFooter className="pt-6 border-t border-slate-100 flex items-center justify-end gap-3">
+                        <DialogFooter className="pt-1">
+                            <DialogStepControls
+                                step={modalStep}
+                                steps={['Loan details', 'Installment schedule', 'Review totals']}
+                                onStepChange={setModalStep}
+                                viewOnly={modalMode === 'view'}
+                            >
                             <Button type="button" variant="outline" onClick={() => setModalOpen(false)} disabled={submitting}>
                                 {modalMode === 'view' ? 'Close' : 'Cancel'}
                             </Button>
@@ -952,6 +988,7 @@ const LoanMaster = () => {
                                     {modalMode === 'add' ? 'Create Loan Master' : 'Save Changes'}
                                 </Button>
                             )}
+                            </DialogStepControls>
                         </DialogFooter>
                     </form>
                 </DialogContent>

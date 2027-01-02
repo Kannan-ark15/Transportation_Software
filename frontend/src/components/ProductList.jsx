@@ -337,7 +337,7 @@ const ProductList = () => {
             </Card>
 
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent className="sm:max-w-[425px] max-h-[90vh] overflow-y-auto">
+                <DialogContent className="sm:max-w-[520px]">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             {modalMode === 'add' ? <Plus className="w-5 h-5 text-blue-600" /> : modalMode === 'edit' ? <Edit className="w-5 h-5 text-amber-600" /> : <Eye className="w-5 h-5 text-blue-600" />}
@@ -345,8 +345,9 @@ const ProductList = () => {
                         </DialogTitle>
                     </DialogHeader>
 
-                    <form onSubmit={handleSubmit} className="space-y-4 py-4">
-                        <div className="space-y-2">
+                    <form onSubmit={handleSubmit} className="space-y-3 py-2">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="space-y-1.5">
                             <Label htmlFor="product_name" className="required">Product Name</Label>
                             <Input
                                 id="product_name"
@@ -358,7 +359,7 @@ const ProductList = () => {
                             />
                         </div>
 
-                        <div className="space-y-2">
+                        <div className="space-y-1.5">
                             <Label htmlFor="product_sub_type">Product Sub-type</Label>
                             <Input
                                 id="product_sub_type"
@@ -369,7 +370,7 @@ const ProductList = () => {
                             />
                         </div>
 
-                        <div className="space-y-2">
+                        <div className="space-y-1.5">
                             <Label htmlFor="measuring_unit" className="required text-slate-700">Measuring Unit</Label>
                             <Select
                                 value={formData.measuring_unit}
@@ -396,7 +397,7 @@ const ProductList = () => {
                             </Select>
                         </div>
 
-                        <div className="space-y-2">
+                        <div className="space-y-1.5">
                             <Label htmlFor="clotted_price">Clotted Price</Label>
                             <Input
                                 id="clotted_price"
@@ -408,6 +409,7 @@ const ProductList = () => {
                                 onChange={e => setFormData({ ...formData, clotted_price: e.target.value })}
                                 placeholder="0.00"
                             />
+                        </div>
                         </div>
 
                         {modalMode !== 'view' && (

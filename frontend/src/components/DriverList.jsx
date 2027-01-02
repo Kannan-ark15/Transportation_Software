@@ -54,6 +54,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from '@/lib/utils';
 import { showAlert, showConfirm } from '@/lib/dialogService';
+import { DialogStepControls } from '@/components/ui/dialog-steps';
 
 const DriverList = () => {
     const [drivers, setDrivers] = useState([]);
@@ -66,6 +67,7 @@ const DriverList = () => {
 
     const [modalOpen, setModalOpen] = useState(false);
     const [modalMode, setModalMode] = useState('add');
+    const [modalStep, setModalStep] = useState(0);
     const [selectedDriver, setSelectedDriver] = useState(null);
     const [submitting, setSubmitting] = useState(false);
     const [formData, setFormData] = useState({
@@ -160,6 +162,7 @@ const DriverList = () => {
 
     const handleOpenModal = (mode, driver = null) => {
         if (mode === 'edit' && !isHofLogin()) return;
+        setModalStep(0);
         setModalMode(mode);
         setSelectedDriver(driver);
         if (driver) {
@@ -383,7 +386,7 @@ const DriverList = () => {
             </Card>
 
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
+                <DialogContent className="sm:max-w-[760px]">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-xl font-bold">
                             {modalMode === 'add' ? <Plus className="w-5 h-5 text-indigo-600" /> : modalMode === 'edit' ? <Edit className="w-5 h-5 text-amber-600" /> : <Eye className="w-5 h-5 text-blue-600" />}
@@ -391,7 +394,8 @@ const DriverList = () => {
                         </DialogTitle>
                     </DialogHeader>
 
-                    <form onSubmit={handleSubmit} className="space-y-6 py-4">
+                    <form onSubmit={handleSubmit} className="space-y-3 py-2">
+                        {modalStep === 0 && <fieldset className="space-y-3">
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-2">
                                 <Label htmlFor="driver_name" className="required">Driver Name</Label>
@@ -521,7 +525,10 @@ const DriverList = () => {
                             </div>
                         </div>
 
-                        <div className="space-y-4 pt-2">
+                        </fieldset>}
+
+                        {modalStep === 1 && <fieldset className="space-y-3">
+                        <div className="space-y-3">
                             <div className="flex items-center gap-2">
                                 <Building className="w-4 h-4 text-slate-400" />
                                 <span className="text-sm font-bold text-slate-400 uppercase tracking-widest">Bank Details (Optional)</span>
@@ -550,7 +557,15 @@ const DriverList = () => {
                             </div>
                         </div>
 
-                        <DialogFooter className="pt-6 border-t border-slate-100">
+                        </fieldset>}
+
+                        <DialogFooter className="pt-1">
+                            <DialogStepControls
+                                step={modalStep}
+                                steps={['Personal & license', 'Bank details']}
+                                onStepChange={setModalStep}
+                                viewOnly={modalMode === 'view'}
+                            >
                             {modalMode !== 'view' ? (
                                 <>
                                     <Button type="button" variant="outline" onClick={() => setModalOpen(false)} disabled={submitting}>
@@ -573,6 +588,7 @@ const DriverList = () => {
                                     Close
                                 </Button>
                             )}
+                            </DialogStepControls>
                         </DialogFooter>
                     </form>
                 </DialogContent>

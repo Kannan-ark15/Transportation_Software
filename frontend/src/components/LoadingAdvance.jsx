@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DialogStepControls } from '@/components/ui/dialog-steps';
 import LoadingAdvanceTable from './LoadingAdvanceTable';
 import { Loader2 } from 'lucide-react';
 import { normalizeStringFields } from '../utils/textNormalization';
@@ -77,6 +78,7 @@ const formatInvoiceDate = (value) => {
 
 const LoadingAdvance = () => {
     const [vehicles, setVehicles] = useState([]), [products, setProducts] = useState([]), [places, setPlaces] = useState([]), [dealers, setDealers] = useState([]), [pumps, setPumps] = useState([]), [drivers, setDrivers] = useState([]), [form, setForm] = useState(emptyForm), [loading, setLoading] = useState(true), [submitting, setSubmitting] = useState(false), [error, setError] = useState(''), [success, setSuccess] = useState(''), [lastSaved, setLastSaved] = useState(null), [voucherDisplay, setVoucherDisplay] = useState('Loading...'), [now] = useState(() => new Date().toLocaleString()), [modalOpen, setModalOpen] = useState(false), [refreshKey, setRefreshKey] = useState(0), [isMarketEntry, setIsMarketEntry] = useState(false);
+    const [modalStep, setModalStep] = useState(0), [invoicePage, setInvoicePage] = useState(0), [readyTripsPage, setReadyTripsPage] = useState(0);
     const [acknowledgements, setAcknowledgements] = useState([]);
     const pendingVehicleNumbers = useMemo(() => new Set(
         acknowledgements
@@ -98,6 +100,18 @@ const LoadingAdvance = () => {
             ))
             .sort((a, b) => new Date(b.invoice_date || b.created_at) - new Date(a.invoice_date || a.created_at));
     }, [acknowledgements, form.vehicle_registration_number]);
+    const readyTripsPageSize = 3;
+    const readyTripsPageCount = Math.max(1, Math.ceil(selectedVehicleReadyTrips.length / readyTripsPageSize));
+    const visibleReadyTrips = selectedVehicleReadyTrips.slice(
+        readyTripsPage * readyTripsPageSize,
+        (readyTripsPage + 1) * readyTripsPageSize
+    );
+    useEffect(() => {
+        setReadyTripsPage((page) => Math.min(page, readyTripsPageCount - 1));
+    }, [readyTripsPageCount]);
+    useEffect(() => {
+        setInvoicePage((page) => Math.min(page, Math.max(form.invoices.length - 1, 0)));
+    }, [form.invoices.length]);
     const loginPrefix = (() => { try { return JSON.parse(localStorage.getItem('auth_user') || '{}')?.login_prefix; } catch { return undefined; } })();
     const isHofLogin = String(loginPrefix || '').trim().toUpperCase() === 'HOF';
     const isContainer = String(form.vehicle_body_type || '').toLowerCase().includes('container');
@@ -155,6 +169,9 @@ const LoadingAdvance = () => {
     };
     const fetchNextVoucher = async () => { if (!loginPrefix) return setVoucherDisplay('Auto generated'); try { const res = await loadingAdvanceAPI.getNextVoucher(loginPrefix); setVoucherDisplay(res.success ? res.data.voucher_number : 'Auto generated'); } catch { setVoucherDisplay('Auto generated'); } };
     const openLoadingAdvanceForm = async (marketEntry = false) => {
+        setModalStep(0);
+        setInvoicePage(0);
+        setReadyTripsPage(0);
         setError('');
         setSuccess('');
         setLastSaved(null);
@@ -214,6 +231,7 @@ const LoadingAdvance = () => {
     const onVehicleChange = (vehicleNo) => {
         const vehicle = vehicles.find((item) => item.vehicle_no === vehicleNo);
         if (!vehicle) return;
+        setReadyTripsPage(0);
         const normalizedVehicle = normalizeStringFields(vehicle, ['owner_name', 'owner_type', 'own_dedicated']);
         const ownerType = normalizedVehicle.own_dedicated || normalizedVehicle.owner_type || '';
         const ownerTypeLower = String(ownerType).toLowerCase();
@@ -234,9 +252,18 @@ const LoadingAdvance = () => {
         setForm(current => ({ ...current, [field]: value }));
     };
     const updateInvoice = (idx, patch) => setForm(f => ({ ...f, invoices: f.invoices.map((inv, i) => i === idx ? { ...inv, ...patch } : inv) }));
-    const addInvoice = () => setForm(f => ({ ...f, invoices: [...f.invoices, { ...emptyInvoice }] }));
-    const removeInvoice = (idx) => setForm(f => ({ ...f, invoices: f.invoices.filter((_, i) => i !== idx) }));
-    const onProductChange = (val) => setForm(f => ({ ...f, product_name: val, invoices: [emptyInvoice], unloading: '', driver_bata: '', tarpaulin: '', city_tax: '', maintenance: '' }));
+    const addInvoice = () => {
+        setInvoicePage(form.invoices.length);
+        setForm(f => ({ ...f, invoices: [...f.invoices, { ...emptyInvoice }] }));
+    };
+    const removeInvoice = (idx) => {
+        setForm(f => ({ ...f, invoices: f.invoices.filter((_, i) => i !== idx) }));
+        setInvoicePage(page => Math.min(page, Math.max(form.invoices.length - 2, 0)));
+    };
+    const onProductChange = (val) => {
+        setInvoicePage(0);
+        setForm(f => ({ ...f, product_name: val, invoices: [emptyInvoice], unloading: '', driver_bata: '', tarpaulin: '', city_tax: '', maintenance: '' }));
+    };
     const onPlaceChange = async (idx, placeId) => { const place = places.find(p => String(p.id) === String(placeId)); updateInvoice(idx, { place_id: placeId, to_place: place?.to_place || '', dealer_name: '', unloading_rate: '' }); try { const res = await placeAPI.getById(placeId); const cards = res.success ? (res.data.rate_cards || []) : []; const vt = form.vehicle_type, vst = form.vehicle_sub_type, vbt = form.vehicle_body_type; const match = cards.find(rc => rc.vehicle_type === vt && rc.vehicle_sub_type === vst && rc.vehicle_body_type === vbt) || cards[0]; if (match) { updateInvoice(idx, { kt_freight: match.kt_freight ?? '', rcl_freight: match.rcl_freight ?? '', unloading_rate: match.unloading ?? '' }); setForm(f => ({ ...f, driver_bata: match.driver_bata ?? f.driver_bata, tarpaulin: String(vbt || '').toLowerCase().includes('container') ? 0 : (match.tarpaulin ?? f.tarpaulin), city_tax: match.city_tax ?? f.city_tax, maintenance: match.maintenance ?? f.maintenance, driver_loading_advance: f.driver_loading_advance || match.advance || '' })); } } catch { } };
 
     const onPumpChange = (val) => { const p = pumps.find(x => x.pump_name === val); setForm(f => ({ ...f, pump_name: val, fuel_rate: p?.rate ?? f.fuel_rate })); };
@@ -261,14 +288,28 @@ const LoadingAdvance = () => {
             normalizedForm.owner_name
         ].some(isEmpty);
         if (pendingVehicleNumbers.has(normalizeVehicleNumber(normalizedForm.vehicle_registration_number))) {
+            setModalStep(0);
             return setError('This vehicle has a pending acknowledgement and cannot be used for Loading Advance');
         }
         const fuelRequired = !isDedicated && !isOwn
             && (isEmpty(normalizedForm.pump_name) || isEmpty(normalizedForm.fuel_litre) || isEmpty(normalizedForm.fuel_rate));
         const advanceRequired = !isDedicated && isEmpty(normalizedForm.driver_loading_advance);
-        if (baseRequired || marketEntryFieldsMissing || fuelRequired || advanceRequired) return setError('Please fill all mandatory fields');
-        if (!isCommissioned && isEmpty(normalizedForm.driver_name)) return setError('Driver name is required');
-        if (normalizedForm.invoices.some(i => isEmpty(i.invoice_number) || isEmpty(i.to_place) || isEmpty(i.dealer_name) || isEmpty(i.quantity) || isEmpty(i.kt_freight) || isEmpty(i.unloading_rate))) {
+        if (baseRequired || marketEntryFieldsMissing) {
+            setModalStep(marketEntryFieldsMissing || isEmpty(normalizedForm.invoice_date) ? 1 : isEmpty(normalizedForm.driver_bata) ? 3 : 0);
+            return setError('Please fill all mandatory fields');
+        }
+        if (fuelRequired || advanceRequired) {
+            setModalStep(4);
+            return setError('Please fill all mandatory fields');
+        }
+        if (!isCommissioned && isEmpty(normalizedForm.driver_name)) {
+            setModalStep(0);
+            return setError('Driver name is required');
+        }
+        const incompleteInvoiceIndex = normalizedForm.invoices.findIndex(i => isEmpty(i.invoice_number) || isEmpty(i.to_place) || isEmpty(i.dealer_name) || isEmpty(i.quantity) || isEmpty(i.kt_freight) || isEmpty(i.unloading_rate));
+        if (incompleteInvoiceIndex >= 0) {
+            setModalStep(2);
+            setInvoicePage(incompleteInvoiceIndex);
             return setError('Please fill all invoice fields');
         }
         try {
@@ -288,6 +329,8 @@ const LoadingAdvance = () => {
             if (res.success) {
                 setSuccess(`Saved voucher ${res.data.voucher_number}`);
                 setLastSaved(res.data);
+                setModalStep(0);
+                setInvoicePage(0);
                 setForm(buildEmptyForm(isMarketEntry, defaultDriverName));
                 fetchNextVoucher();
                 setRefreshKey(k => k + 1);
@@ -313,15 +356,15 @@ const LoadingAdvance = () => {
             </div>
             {!modalOpen && error && <div role="alert" className="p-3 bg-red-50 text-red-600 rounded-md text-sm">{error}</div>}
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent className="min-w-0 w-[96vw] max-w-[1480px] max-h-[92vh] overflow-x-hidden overflow-y-auto p-3">
+                <DialogContent className="min-w-0 w-[96vw] max-w-[1480px] p-3">
                     <DialogHeader>
                         <DialogTitle>{isMarketEntry ? 'New Market Loading Advance' : 'Loading Advance'}</DialogTitle>
                     </DialogHeader>
                     {error && <div className="p-3 bg-red-50 text-red-600 rounded-md text-sm">{error}</div>}
                     {success && <div className="p-3 bg-green-50 text-green-600 rounded-md text-sm">{success}</div>}
                     <form onSubmit={handleSubmit} className="space-y-2.5">
-                        <div className="grid gap-2.5 xl:grid-cols-2">
-                            <Card className="border border-slate-100 shadow-none">
+                        <div className="grid gap-2.5">
+                            {modalStep === 0 && <Card className="border border-slate-100 shadow-none">
                                 <CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg">
                                     <CardTitle className="text-sm text-accent">Trip & Voucher Information</CardTitle>
                                 </CardHeader>
@@ -354,79 +397,79 @@ const LoadingAdvance = () => {
                                                 {selectedVehicleReadyTrips.length === 0 ? (
                                                     <p className="text-xs text-slate-500">No ready-for-settlement trips found for this vehicle.</p>
                                                 ) : (
-                                                    <div className="overflow-x-auto">
-                                                        <table className="w-full text-xs">
-                                                            <thead>
-                                                                <tr className="text-left text-slate-500">
-                                                                    <th className="px-2 py-1 font-medium">Voucher Number</th>
-                                                                    <th className="px-2 py-1 font-medium">Invoice Date</th>
-                                                                    <th className="px-2 py-1 text-right font-medium">Mileage</th>
-                                                                </tr>
-                                                            </thead>
-                                                            <tbody>
-                                                                {selectedVehicleReadyTrips.map(trip => (
-                                                                    <tr key={trip.id} className="border-t border-blue-100 text-slate-700">
-                                                                        <td className="px-2 py-1.5">{trip.voucher_number}</td>
-                                                                        <td className="px-2 py-1.5">{formatInvoiceDate(trip.invoice_date)}</td>
-                                                                        <td className="px-2 py-1.5 text-right">{trip.mileage ?? '-'}</td>
-                                                                    </tr>
-                                                                ))}
-                                                            </tbody>
-                                                        </table>
+                                                    <div className="space-y-1">
+                                                        {visibleReadyTrips.map(trip => (
+                                                            <div key={trip.id} className="grid grid-cols-3 gap-2 border-t border-blue-100 py-1.5 text-xs text-slate-700">
+                                                                <span className="break-words">{trip.voucher_number}</span>
+                                                                <span>{formatInvoiceDate(trip.invoice_date)}</span>
+                                                                <span className="text-right">{trip.mileage ?? '-'}</span>
+                                                            </div>
+                                                        ))}
+                                                        {selectedVehicleReadyTrips.length > readyTripsPageSize && (
+                                                            <div className="flex items-center justify-between pt-1 text-[11px] text-slate-600">
+                                                                <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[10px]" disabled={readyTripsPage === 0} onClick={() => setReadyTripsPage(page => page - 1)}>Previous</Button>
+                                                                <span>Page {readyTripsPage + 1} of {readyTripsPageCount}</span>
+                                                                <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[10px]" disabled={readyTripsPage >= readyTripsPageCount - 1} onClick={() => setReadyTripsPage(page => page + 1)}>Next</Button>
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 )}
                                             </div>
                                         )}
                                     </div>
-                                    <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
-                                        <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Invoice Date</Label><Input className={inputClassName} type="date" value={form.invoice_date} onChange={e => setForm(f => ({ ...f, invoice_date: e.target.value }))} /></div>
-                                    </div>
-                                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                                        {isMarketEntry ? (
-                                            <>
-                                                {[['Vehicle Type', 'vehicle_type'], ['Vehicle Sub Type', 'vehicle_sub_type'], ['Vehicle Body Type', 'vehicle_body_type'], ['Owner Name', 'owner_name']].map(([label, field]) => (
-                                                    <div key={field} className={fieldWrapClassName}>
-                                                        <Label className={`${fieldLabelClassName} required`}>{label}</Label>
-                                                        <Input className={inputClassName} placeholder={`Type ${label.toLowerCase()}`} value={form[field]} onChange={e => updateMarketVehicleField(field, e.target.value)} />
-                                                    </div>
-                                                ))}
-                                                <div className={fieldWrapClassName}>
-                                                    <Label className={fieldLabelClassName}>Owner Type</Label>
-                                                    <Input className={inputClassName} disabled value="Market" />
-                                                </div>
-                                            </>
-                                        ) : (
-                                            [['Vehicle Type', form.vehicle_type], ['Vehicle Sub Type', form.vehicle_sub_type], ['Vehicle Body Type', form.vehicle_body_type], ['Owner Name', form.owner_name], ['Owner Type', form.owner_type]].map(([label, value]) => (
-                                                <div key={label} className={fieldWrapClassName}>
-                                                    <Label className={fieldLabelClassName}>{label}</Label>
-                                                    <Input className={inputClassName} disabled value={value || ''} />
-                                                </div>
-                                            ))
-                                        )}
-                                    </div>
                                 </CardContent>
-                            </Card>
+                            </Card>}
 
-                            <Card className="border border-slate-100 shadow-none">
+                            {modalStep === 1 && <Card className="border border-slate-100 shadow-none">
+                                <CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg">
+                                    <CardTitle className="text-sm text-accent">Vehicle Details</CardTitle>
+                                </CardHeader>
+                                <CardContent className="grid grid-cols-1 gap-2 p-3 sm:grid-cols-2 lg:grid-cols-3">
+                                    <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Invoice Date</Label><Input className={inputClassName} type="date" value={form.invoice_date} onChange={e => setForm(f => ({ ...f, invoice_date: e.target.value }))} /></div>
+                                    {isMarketEntry ? (
+                                        <>
+                                            {[['Vehicle Type', 'vehicle_type'], ['Vehicle Sub Type', 'vehicle_sub_type'], ['Vehicle Body Type', 'vehicle_body_type'], ['Owner Name', 'owner_name']].map(([label, field]) => (
+                                                <div key={field} className={fieldWrapClassName}>
+                                                    <Label className={`${fieldLabelClassName} required`}>{label}</Label>
+                                                    <Input className={inputClassName} placeholder={`Type ${label.toLowerCase()}`} value={form[field]} onChange={e => updateMarketVehicleField(field, e.target.value)} />
+                                                </div>
+                                            ))}
+                                            <div className={fieldWrapClassName}>
+                                                <Label className={fieldLabelClassName}>Owner Type</Label>
+                                                <Input className={inputClassName} disabled value="Market" />
+                                            </div>
+                                        </>
+                                    ) : (
+                                        [['Vehicle Type', form.vehicle_type], ['Vehicle Sub Type', form.vehicle_sub_type], ['Vehicle Body Type', form.vehicle_body_type], ['Owner Name', form.owner_name], ['Owner Type', form.owner_type]].map(([label, value]) => (
+                                            <div key={label} className={fieldWrapClassName}>
+                                                <Label className={fieldLabelClassName}>{label}</Label>
+                                                <Input className={inputClassName} disabled value={value || ''} />
+                                            </div>
+                                        ))
+                                    )}
+                                </CardContent>
+                            </Card>}
+
+                            {modalStep === 3 && <Card className="border border-slate-100 shadow-none">
                                 <CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg">
                                     <CardTitle className="text-sm text-accent">Invoice Details</CardTitle>
                                 </CardHeader>
                                 <CardContent className="space-y-2 p-3">
-                                    {form.invoices.map((inv, idx) => (
-                                        <div key={idx} className="space-y-2 rounded-lg border border-slate-100 p-2.5">
+                                    {form.invoices.slice(invoicePage, invoicePage + 1).map((inv) => (
+                                        <div key={invoicePage} className="space-y-2 rounded-lg border border-slate-100 p-2.5">
                                             <div className="flex items-center justify-between">
-                                                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Invoice {idx + 1}</p>
-                                                {form.invoices.length > 1 && <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => removeInvoice(idx)}>Remove</Button>}
+                                                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Invoice {invoicePage + 1} of {form.invoices.length}</p>
+                                                {form.invoices.length > 1 && <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => removeInvoice(invoicePage)}>Remove</Button>}
                                             </div>
                                             <div className={sectionGridClassName}>
                                                 <div className={sectionPaneClassName}>
                                                     <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Manual Entry</p>
                                                     <div className="grid grid-cols-2 gap-2">
-                                                        <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Invoice Number</Label><Input className={inputClassName} value={inv.invoice_number} onChange={e => updateInvoice(idx, { invoice_number: e.target.value })} /></div>
-                                                        <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>To Place</Label><Select value={inv.place_id} onValueChange={(v) => onPlaceChange(idx, v)}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select place" /></SelectTrigger><SelectContent>{placeOptions(form.product_name).map(p => <SelectItem key={p.id} value={String(p.id)}>{p.to_place}</SelectItem>)}</SelectContent></Select></div>
-                                                        <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Product Sub Type</Label><Select value={inv.product_sub_type} onValueChange={value => updateInvoice(idx, { product_sub_type: value })} disabled={!productSubTypes.length}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder={productSubTypes.length ? 'Select sub-type (optional)' : 'No sub-types available'} /></SelectTrigger><SelectContent>{productSubTypes.map(subType => <SelectItem key={subType} value={subType}>{subType}</SelectItem>)}</SelectContent></Select></div>
-                                                        <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Dealer Name</Label><Select value={inv.dealer_name} onValueChange={v => updateInvoice(idx, { dealer_name: v })}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select dealer" /></SelectTrigger><SelectContent>{dealerOptions(inv.place_id).map(d => <SelectItem key={d.id} value={d.dealer_name}>{d.dealer_name}</SelectItem>)}</SelectContent></Select></div>
-                                                        <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Quantity</Label><Input className={inputClassName} type="number" step="0.001" value={inv.quantity} onChange={e => updateInvoice(idx, { quantity: e.target.value })} /></div>
+                                                        <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Invoice Number</Label><Input className={inputClassName} value={inv.invoice_number} onChange={e => updateInvoice(invoicePage, { invoice_number: e.target.value })} /></div>
+                                                        <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>To Place</Label><Select value={inv.place_id} onValueChange={(v) => onPlaceChange(invoicePage, v)}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select place" /></SelectTrigger><SelectContent>{placeOptions(form.product_name).map(p => <SelectItem key={p.id} value={String(p.id)}>{p.to_place}</SelectItem>)}</SelectContent></Select></div>
+                                                        <div className={fieldWrapClassName}><Label className={fieldLabelClassName}>Product Sub Type</Label><Select value={inv.product_sub_type} onValueChange={value => updateInvoice(invoicePage, { product_sub_type: value })} disabled={!productSubTypes.length}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder={productSubTypes.length ? 'Select sub-type (optional)' : 'No sub-types available'} /></SelectTrigger><SelectContent>{productSubTypes.map(subType => <SelectItem key={subType} value={subType}>{subType}</SelectItem>)}</SelectContent></Select></div>
+                                                        <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Dealer Name</Label><Select value={inv.dealer_name} onValueChange={v => updateInvoice(invoicePage, { dealer_name: v })}><SelectTrigger className={selectTriggerClassName}><SelectValue placeholder="Select dealer" /></SelectTrigger><SelectContent>{dealerOptions(inv.place_id).map(d => <SelectItem key={d.id} value={d.dealer_name}>{d.dealer_name}</SelectItem>)}</SelectContent></Select></div>
+                                                        <div className={fieldWrapClassName}><Label className={`${fieldLabelClassName} required`}>Quantity</Label><Input className={inputClassName} type="number" step="0.001" value={inv.quantity} onChange={e => updateInvoice(invoicePage, { quantity: e.target.value })} /></div>
                                                     </div>
                                                 </div>
                                                 <div className={sectionPaneClassName}>
@@ -438,11 +481,18 @@ const LoadingAdvance = () => {
                                             </div>
                                         </div>
                                     ))}
-                                    <Button type="button" variant="secondary" size="sm" className="h-7 px-2.5 text-[11px]" onClick={addInvoice}>Add Invoice</Button>
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <Button type="button" variant="secondary" size="sm" className="h-7 px-2.5 text-[11px]" onClick={addInvoice}>Add Invoice</Button>
+                                        {form.invoices.length > 1 && <div className="flex items-center gap-2 text-[11px] text-slate-600">
+                                            <Button type="button" variant="outline" size="sm" className="h-7 px-2" disabled={invoicePage === 0} onClick={() => setInvoicePage(page => page - 1)}>Previous</Button>
+                                            <span>Invoice {invoicePage + 1} of {form.invoices.length}</span>
+                                            <Button type="button" variant="outline" size="sm" className="h-7 px-2" disabled={invoicePage >= form.invoices.length - 1} onClick={() => setInvoicePage(page => page + 1)}>Next</Button>
+                                        </div>}
+                                    </div>
                                 </CardContent>
-                            </Card>
+                            </Card>}
 
-                            <Card className="border border-slate-100 shadow-none">
+                            {modalStep === 2 && <Card className="border border-slate-100 shadow-none">
                                 <CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg">
                                     <CardTitle className="text-sm text-accent">Charges & Predefined Trip Expenses</CardTitle>
                                 </CardHeader>
@@ -469,8 +519,9 @@ const LoadingAdvance = () => {
                                         </div>
                                     </div>
                                 </CardContent>
-                            </Card>
+                            </Card>}
 
+                            {modalStep === 4 && <>
                             {isOwn && <Card className="border border-slate-100 shadow-none">
                                 <CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg">
                                     <CardTitle className="text-sm text-accent">Driver & Tax Details</CardTitle>
@@ -528,11 +579,16 @@ const LoadingAdvance = () => {
                                     </div>
                                 </CardContent>
                             </Card>}
+                            </>}
                         </div>
-                        <div className="flex justify-end gap-2 pt-1">
-                            <Button type="button" variant="outline" className="h-7 px-2.5 text-[11px]" onClick={() => { setForm(buildEmptyForm(isMarketEntry, defaultDriverName)); fetchNextVoucher(); }} disabled={submitting}>Clear</Button>
+                        <DialogStepControls
+                            step={modalStep}
+                            steps={['Trip & vehicle', 'Vehicle details', 'Invoices', 'Trip expenses', 'Fuel & payment']}
+                            onStepChange={setModalStep}
+                        >
+                            <Button type="button" variant="outline" className="h-7 px-2.5 text-[11px]" onClick={() => { setForm(buildEmptyForm(isMarketEntry, defaultDriverName)); setModalStep(0); setInvoicePage(0); setReadyTripsPage(0); fetchNextVoucher(); }} disabled={submitting}>Clear</Button>
                             <Button type="submit" className="h-7 px-2.5 text-[11px]" disabled={submitting}>{submitting && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}Save</Button>
-                        </div>
+                        </DialogStepControls>
                     </form>
                     {lastSaved && <div className="text-xs text-slate-500">Last saved: {lastSaved.voucher_number} on {new Date(lastSaved.voucher_datetime).toLocaleString()}</div>}
                 </DialogContent>

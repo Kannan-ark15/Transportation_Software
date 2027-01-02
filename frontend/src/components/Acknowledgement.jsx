@@ -5,8 +5,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DialogStepControls } from '@/components/ui/dialog-steps';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Loader2 } from 'lucide-react';
 import AcknowledgementTable from './AcknowledgementTable';
 import { calculateAcknowledgementMetrics } from '../lib/acknowledgementCalculations';
@@ -42,6 +42,7 @@ const Acknowledgement = () => {
     const [ownFuelDetails, setOwnFuelDetails] = useState({ pump_name: '', fuel_litre: '', fuel_rate: '' });
     const [acknowledgementExpenses, setAcknowledgementExpenses] = useState(emptyAcknowledgementExpenses);
     const [modalOpen, setModalOpen] = useState(false), [modalMode, setModalMode] = useState('add'), [editingAckId, setEditingAckId] = useState(null);
+    const [modalStep, setModalStep] = useState(0), [invoicePage, setInvoicePage] = useState(0);
     const [detailLoading, setDetailLoading] = useState(false), [submitting, setSubmitting] = useState(false), [error, setError] = useState(''), [loadError, setLoadError] = useState(''), [success, setSuccess] = useState(''), [refreshKey, setRefreshKey] = useState(0);
 
     useEffect(() => {
@@ -108,6 +109,8 @@ const Acknowledgement = () => {
     }), [runKms, mileage, idealMileage, fuelRate, fuelAmount, driverBata, clottedAmount]);
 
     const resetForm = () => {
+        setModalStep(0);
+        setInvoicePage(0);
         setVoucherId('');
         setVoucherInfo(null);
         setInvoices([]);
@@ -187,6 +190,7 @@ const Acknowledgement = () => {
     };
     const onSelectVoucher = async (id) => {
         if (modalMode !== 'add') return;
+        setInvoicePage(0);
         setVoucherId(id);
         setError('');
         setSuccess('');
@@ -277,7 +281,26 @@ const Acknowledgement = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        const v = validate(); if (v) return setError(v);
+        const v = validate();
+        if (v) {
+            setError(v);
+            if (/returned amount|clotted nos|clotted amount|total returned/i.test(v)) {
+                setModalStep(3);
+                const invoiceIndex = invoices.findIndex((invoice) => v.includes(invoice.invoice_number));
+                if (invoiceIndex >= 0) setInvoicePage(invoiceIndex);
+            } else if (/odometer|mileage/i.test(v)) {
+                setModalStep(5);
+            } else if (/fuel|pump|ideal mileage|driver bata|incentive/i.test(v)) {
+                setModalStep(4);
+            } else if (/parking|expenditure|deduction/i.test(v)) {
+                setModalStep(2);
+            } else if (/tarpaulin|city tax|maintenance/i.test(v)) {
+                setModalStep(1);
+            } else {
+                setModalStep(0);
+            }
+            return;
+        }
         try {
             setSubmitting(true);
             const payload = {
@@ -316,14 +339,15 @@ const Acknowledgement = () => {
             <div className="flex justify-end"><Button onClick={openAddModal} className="bg-blue-600 hover:bg-blue-700">Add Acknowledgement</Button></div>
             {loadError && <div className="p-3 bg-red-50 text-red-600 rounded-md text-sm">{loadError}</div>}
             <Dialog open={modalOpen} onOpenChange={(open) => { setModalOpen(open); if (!open) resetForm(); }}>
-                <DialogContent className="max-w-5xl">
+                <DialogContent className="max-w-[1100px]">
                     <DialogHeader><DialogTitle>{modalMode === 'edit' ? 'Edit Acknowledgement' : 'Acknowledgement'}</DialogTitle></DialogHeader>
                     {error && <div className="p-3 bg-red-50 text-red-600 rounded-md text-sm">{error}</div>}
                     {success && <div className="p-3 bg-green-50 text-green-600 rounded-md text-sm">{success}</div>}
                     {detailLoading ? (
                         <div className="flex items-center justify-center gap-2 py-10 text-slate-500"><Loader2 className="h-5 w-5 animate-spin text-blue-600" /> Loading acknowledgement...</div>
                     ) : (
-                    <form onSubmit={handleSubmit} className="space-y-4 max-h-[80vh] overflow-y-auto pr-1">
+                    <form onSubmit={handleSubmit} className="space-y-3 pr-1">
+                        {modalStep === 0 && <>
                         <Card className="border border-slate-100 shadow-none"><CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Voucher & Vehicle Information</CardTitle></CardHeader>
                             <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-1"><Label className="required">Voucher Number</Label><Select value={voucherId} onValueChange={onSelectVoucher} disabled={modalMode === 'edit'}><SelectTrigger><SelectValue placeholder="Select voucher" /></SelectTrigger><SelectContent>{advances.map(v => <SelectItem key={v.id} value={String(v.id)}>{v.voucher_number}</SelectItem>)}</SelectContent></Select></div>
@@ -332,17 +356,35 @@ const Acknowledgement = () => {
                                 <div className="space-y-1"><Label>Invoice Date</Label><Input disabled value={voucherInfo?.invoice_date || ''} /></div>
                             </CardContent>
                         </Card>
-                        <Card className="border border-slate-100 shadow-none">
+                        </>}
+                        {(modalStep === 1 || modalStep === 2) && <Card className="border border-slate-100 shadow-none">
                             <CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg">
-                                <CardTitle className="text-lg text-accent">Voucher Expenses & Deductions</CardTitle>
+                                <CardTitle className="text-lg text-accent">{modalStep === 1 ? 'Trip Expenses' : 'Additional Deductions'}</CardTitle>
                             </CardHeader>
-                            <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                {modalStep === 1 && <>
                                 <div className="space-y-1"><Label>Driver Bata</Label><Input disabled value={formatDecimal(voucherInfo?.driver_bata)} /></div>
                                 <div className="space-y-1"><Label>Unloading</Label><Input disabled value={formatDecimal(voucherInfo?.unloading)} /></div>
                                 {[
                                     ['Tarpaulin', 'tarpaulin'],
                                     ['City Tax', 'city_tax'],
-                                    ['Maintenance', 'maintenance'],
+                                    ['Maintenance', 'maintenance']
+                                ].map(([label, field]) => (
+                                    <div key={field} className="space-y-1">
+                                        <Label>{label}</Label>
+                                        <Input
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            disabled={!voucherInfo}
+                                            value={acknowledgementExpenses[field]}
+                                            onChange={e => updateAcknowledgementExpense(field, e.target.value)}
+                                        />
+                                    </div>
+                                ))}
+                                </>}
+                                {modalStep === 2 && <>
+                                {[
                                     ['Parking Charges', 'parking_charges'],
                                     ['Expenditure 1', 'expenditure_1'],
                                     ['Expenditure 2', 'expenditure_2'],
@@ -372,9 +414,10 @@ const Acknowledgement = () => {
                                     />
                                     <p className="text-[10px] text-slate-500">Enter zero or a negative amount.</p>
                                 </div>
+                                </>}
                             </CardContent>
-                        </Card>
-                        {isOwnVehicle && <Card className="border border-slate-100 shadow-none">
+                        </Card>}
+                        {modalStep === 4 && isOwnVehicle && <Card className="border border-slate-100 shadow-none">
                             <CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Fuel Details</CardTitle></CardHeader>
                             <CardContent className="space-y-3">
                                 <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Manual Entry</p>
@@ -396,81 +439,77 @@ const Acknowledgement = () => {
                                 </div>
                             </CardContent>
                         </Card>}
-                        <Card className="border border-slate-100 shadow-none"><CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Invoice List & Acknowledgement</CardTitle></CardHeader>
+                        {modalStep === 3 && <Card className="border border-slate-100 shadow-none"><CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Invoice List & Acknowledgement</CardTitle></CardHeader>
                             <CardContent className="space-y-3">
-                                <div className="rounded-md border border-slate-100 overflow-hidden">
-                                    <Table>
-                                        <TableHeader className="bg-slate-50/60">
-                                            <TableRow>
-                                                <TableHead>Invoice Number</TableHead>
-                                                <TableHead>Dealer Name</TableHead>
-                                                <TableHead>Quantity</TableHead>
-                                                <TableHead>IFA (Invoice Freight Amount)</TableHead>
-                                                <TableHead>Acknowledgement Status</TableHead>
-                                                <TableHead>Clotted Nos / Returned Amount</TableHead>
-                                                <TableHead>Acknowledgement Number</TableHead>
-                                                <TableHead>Acknowledgement Date</TableHead>
-                                            </TableRow>
-                                        </TableHeader>
-                                        <TableBody>
-                                            {invoices.length === 0 && (
-                                                <TableRow>
-                                                    <TableCell colSpan={8} className="text-center text-sm text-slate-400 py-6">
-                                                        Select a voucher to load invoice rows.
-                                                    </TableCell>
-                                                </TableRow>
-                                            )}
-                                            {invoices.map((inv, i) => (
-                                                <TableRow key={inv.loading_advance_invoice_id || inv.id}>
-                                                    <TableCell>{inv.invoice_number}</TableCell>
-                                                    <TableCell>{inv.dealer_name || '-'}</TableCell>
-                                                    <TableCell>{Number(inv.quantity || 0).toFixed(3)}</TableCell>
-                                                    <TableCell>{Number(inv.ifa_amount || 0).toFixed(2)}</TableCell>
-                                                    <TableCell>
-                                                        <div className="flex items-center gap-3 text-xs">
-                                                            {['Acknowledged', 'Clotted', 'Pending'].map(s => (
-                                                                <label key={s} className="flex items-center gap-1">
-                                                                    <input type="radio" name={`status-${i}`} checked={inv.status === s} onChange={() => setStatus(i, s)} />
-                                                                    {s}
-                                                                </label>
-                                                            ))}
-                                                        </div>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        {inv.status === 'Clotted' ? (
-                                                            <div className="space-y-1">
+                                {invoices.length === 0 ? (
+                                    <div className="rounded-md border border-slate-100 py-6 text-center text-sm text-slate-400">
+                                        Select a voucher to load invoice rows.
+                                    </div>
+                                ) : (
+                                    <>
+                                        {(() => {
+                                            const inv = invoices[invoicePage];
+                                            return (
+                                                <div className="space-y-3 rounded-md border border-slate-100 p-3">
+                                                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                                                        <div><Label>Invoice Number</Label><p className="mt-1 text-sm font-semibold">{inv.invoice_number}</p></div>
+                                                        <div><Label>Dealer Name</Label><p className="mt-1 text-sm">{inv.dealer_name || '-'}</p></div>
+                                                        <div><Label>Quantity</Label><p className="mt-1 text-sm">{Number(inv.quantity || 0).toFixed(3)}</p></div>
+                                                        <div><Label>IFA</Label><p className="mt-1 text-sm">{Number(inv.ifa_amount || 0).toFixed(2)}</p></div>
+                                                    </div>
+                                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                                        <fieldset className="space-y-2">
+                                                            <legend className="text-sm font-medium">Acknowledgement Status</legend>
+                                                            <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                                                                {['Acknowledged', 'Clotted', 'Pending'].map(status => (
+                                                                    <label key={status} className="flex items-center gap-1">
+                                                                        <input type="radio" name={`status-${invoicePage}`} checked={inv.status === status} onChange={() => setStatus(invoicePage, status)} />
+                                                                        {status}
+                                                                    </label>
+                                                                ))}
+                                                            </div>
+                                                        </fieldset>
+                                                        <div className="space-y-1">
+                                                            <Label>{inv.status === 'Clotted' ? 'Clotted Nos' : 'Returned Amount'}</Label>
+                                                            {inv.status === 'Clotted' ? (
+                                                                <>
+                                                                    <Input
+                                                                        type="number"
+                                                                        min="0"
+                                                                        step="0.001"
+                                                                        value={inv.clotted_nos ?? ''}
+                                                                        onChange={e => updateInvoice(invoicePage, { clotted_nos: e.target.value })}
+                                                                        placeholder="Clotted nos"
+                                                                    />
+                                                                    <p className="text-[10px] text-slate-500">Clotted amount: {(((Number(inv.clotted_nos) || 0) * clottedPrice)).toFixed(2)}</p>
+                                                                </>
+                                                            ) : (
                                                                 <Input
                                                                     type="number"
-                                                                    min="0"
-                                                                    step="0.001"
-                                                                    value={inv.clotted_nos ?? ''}
-                                                                    onChange={e => updateInvoice(i, { clotted_nos: e.target.value })}
-                                                                    placeholder="Clotted nos"
+                                                                    step="0.01"
+                                                                    value={inv.returned_amount}
+                                                                    onChange={e => updateInvoice(invoicePage, { returned_amount: e.target.value })}
                                                                 />
-                                                                <div className="text-[10px] text-slate-500">Amount: {(((Number(inv.clotted_nos) || 0) * clottedPrice)).toFixed(2)}</div>
-                                                            </div>
-                                                        ) : (
-                                                            <Input
-                                                                type="number"
-                                                                step="0.01"
-                                                                value={inv.returned_amount}
-                                                                onChange={e => updateInvoice(i, { returned_amount: e.target.value })}
-                                                            />
-                                                        )}
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <Input disabled value={inv.acknowledgement_number || buildAcknowledgementNumber(inv.invoice_number)} />
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <Input disabled value={inv.acknowledgement_date || getSystemDate()} />
-                                                    </TableCell>
-                                                </TableRow>
-                                            ))}
-                                        </TableBody>
-                                    </Table>
-                                </div>
+                                                            )}
+                                                        </div>
+                                                        <div className="space-y-1"><Label>Acknowledgement Number</Label><Input disabled value={inv.acknowledgement_number || buildAcknowledgementNumber(inv.invoice_number)} /></div>
+                                                        <div className="space-y-1"><Label>Acknowledgement Date</Label><Input disabled value={inv.acknowledgement_date || getSystemDate()} /></div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })()}
+                                        {invoices.length > 1 && (
+                                            <div className="flex items-center justify-between text-xs text-slate-600">
+                                                <Button type="button" size="sm" variant="outline" disabled={invoicePage === 0} onClick={() => setInvoicePage(page => page - 1)}>Previous invoice</Button>
+                                                <span>Invoice {invoicePage + 1} of {invoices.length}</span>
+                                                <Button type="button" size="sm" variant="outline" disabled={invoicePage >= invoices.length - 1} onClick={() => setInvoicePage(page => page + 1)}>Next invoice</Button>
+                                            </div>
+                                        )}
+                                    </>
+                                )}
                             </CardContent>
-                        </Card>
+                        </Card>}
+                        {modalStep === 4 && <>
                         <Card className="border border-slate-100 shadow-none"><CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Fuel Metrics</CardTitle></CardHeader>
                             <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <div className="space-y-1"><Label>Fuel Litres</Label><Input disabled value={Number.isFinite(fuelLitre) ? fuelLitre.toFixed(3) : ''} /></div>
@@ -478,6 +517,8 @@ const Acknowledgement = () => {
                                 <div className="space-y-1"><Label>Fuel Amount</Label><Input disabled value={Number.isFinite(fuelAmount) ? fuelAmount.toFixed(2) : ''} /></div>
                             </CardContent>
                         </Card>
+                        </>}
+                        {modalStep === 5 && <>
                         <Card className="border border-slate-100 shadow-none"><CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Run Metrics</CardTitle></CardHeader>
                             <CardContent className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                 <div className="space-y-1"><Label>Last Odometer</Label><Input type="number" step="0.001" value={runMetrics.last_odometer} onChange={e => setRunMetrics(m => ({ ...m, last_odometer: e.target.value }))} /></div>
@@ -488,6 +529,8 @@ const Acknowledgement = () => {
                                 <div className="space-y-1"><Label>Mileage Difference</Label><Input disabled className={acknowledgementMetrics?.mileageDifference > 0 ? 'font-semibold text-emerald-600' : acknowledgementMetrics?.mileageDifference < 0 ? 'font-semibold text-red-600' : ''} value={acknowledgementMetrics ? formatDecimal(acknowledgementMetrics.mileageDifference, 3) : ''} /></div>
                             </CardContent>
                         </Card>
+                        </>}
+                        {modalStep === 6 && <>
                         <Card className="border border-slate-100 shadow-none"><CardHeader className="pb-2 bg-accent/10 border-b border-accent/20 rounded-t-lg"><CardTitle className="text-lg text-accent">Incentive / Pay Cut</CardTitle></CardHeader>
                             <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-1"><Label>Incentive or Pay Cut</Label><Input disabled className={acknowledgementMetrics?.adjustmentType === 'Incentive' ? 'font-semibold text-emerald-600' : acknowledgementMetrics?.adjustmentType === 'Pay Cut' ? 'font-semibold text-red-600' : ''} value={acknowledgementMetrics?.adjustmentType || ''} /></div>
@@ -518,7 +561,15 @@ const Acknowledgement = () => {
                                 </div>
                             </CardContent>
                         </Card>
-                        <div className="flex justify-end gap-2 pt-2"><Button type="button" variant="outline" onClick={resetForm} disabled={submitting || modalMode === 'edit'}>Clear</Button><Button type="submit" disabled={submitting || !voucherId}>{submitting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}{modalMode === 'edit' ? 'Update' : 'Save'}</Button></div>
+                        </>}
+                        <DialogStepControls
+                            step={modalStep}
+                            steps={['Voucher', 'Trip expenses', 'Additional deductions', 'Invoices', 'Fuel details', 'Mileage', 'Review']}
+                            onStepChange={setModalStep}
+                        >
+                            <Button type="button" variant="outline" onClick={resetForm} disabled={submitting || modalMode === 'edit'}>Clear</Button>
+                            <Button type="submit" disabled={submitting || !voucherId}>{submitting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}{modalMode === 'edit' ? 'Update' : 'Save'}</Button>
+                        </DialogStepControls>
                     </form>
                     )}
                 </DialogContent>

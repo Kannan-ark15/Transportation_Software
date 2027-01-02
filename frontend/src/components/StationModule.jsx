@@ -378,9 +378,9 @@ const StationModule = () => {
             </Card>
 
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent className="sm:max-w-[720px] max-h-[90vh] overflow-y-auto">
+                <DialogContent className="sm:max-w-[820px]">
                     <DialogHeader><DialogTitle className="flex items-center gap-2"><Icon className="w-5 h-5 text-blue-600" />{modalMode === 'add' ? 'Add' : 'Edit'} {currentTab.label}</DialogTitle></DialogHeader>
-                    <form onSubmit={submitForm} className="space-y-6 py-4">
+                    <form onSubmit={submitForm} className="space-y-3 py-2">
                         {renderForm()}
                         {activeTab !== 'rates' && <div className="flex items-center gap-3"><Switch checked={Boolean(formData.status)} onCheckedChange={(checked) => updateForm('status', checked)} /><Label>Status: {formData.status ? 'Active' : 'Inactive'}</Label></div>}
                         <DialogFooter className="pt-4 border-t border-slate-100"><Button type="button" variant="outline" onClick={() => setModalOpen(false)} disabled={submitting}>Cancel</Button><Button type="submit" disabled={submitting} className={modalMode === 'edit' ? 'bg-amber-600 hover:bg-amber-700' : 'bg-blue-600 hover:bg-blue-700'}>{submitting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}{modalMode === 'add' ? 'Save' : 'Update'}</Button></DialogFooter>

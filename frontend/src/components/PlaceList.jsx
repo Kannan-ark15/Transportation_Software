@@ -46,6 +46,7 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { cn } from '@/lib/utils';
+import { DialogStepControls } from '@/components/ui/dialog-steps';
 import { showAlert, showConfirm } from '@/lib/dialogService';
 
 const PlaceList = () => {
@@ -63,6 +64,8 @@ const PlaceList = () => {
     const [searchProduct, setSearchProduct] = useState('');
     const [modalOpen, setModalOpen] = useState(false);
     const [modalMode, setModalMode] = useState('add');
+    const [modalStep, setModalStep] = useState(0);
+    const [ratePage, setRatePage] = useState(0);
     const [selectedPlace, setSelectedPlace] = useState(null);
     const [submitting, setSubmitting] = useState(false);
     const [formData, setFormData] = useState({
@@ -226,6 +229,8 @@ const PlaceList = () => {
 
     const handleOpenModal = async (mode, place = null) => {
         if (mode === 'edit' && !isHofLogin()) return;
+        setModalStep(0);
+        setRatePage(0);
         setModalMode(mode);
         setSelectedPlace(place);
         setError('');
@@ -285,6 +290,7 @@ const PlaceList = () => {
     };
 
     const handleAddRateRow = () => {
+        setRatePage(rateChartRows.length);
         setRateChartRows(prev => [...prev, createRateChartRow()]);
     };
 
@@ -296,6 +302,7 @@ const PlaceList = () => {
             return;
         }
         setRateChartRows(prev => prev.filter((_, i) => i !== index));
+        setRatePage(page => Math.min(page, Math.max(rateChartRows.length - 2, 0)));
     };
 
     const handleRateTypeChange = (index, value) => {
@@ -333,6 +340,10 @@ const PlaceList = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (modalStep === 0) {
+            if (e.currentTarget.reportValidity()) setModalStep(1);
+            return;
+        }
         try {
             setSubmitting(true);
             const sanitizedRateCards = rateChartRows
@@ -340,6 +351,7 @@ const PlaceList = () => {
                 .filter(row => Object.values(row).some(val => val !== '' && val !== null && val !== undefined));
 
             if (sanitizedRateCards.length === 0) {
+                setModalStep(1);
                 setError('Please add at least one rate chart entry.');
                 setSubmitting(false);
                 return;
@@ -353,6 +365,15 @@ const PlaceList = () => {
                 || row.unloading === '' || row.unloading === null || row.unloading === undefined
             ));
             if (missingRequired) {
+                setModalStep(1);
+                const firstIncompleteIndex = rateChartRows.findIndex(row => (
+                    !row.vehicle_type
+                    || row.rcl_freight === '' || row.rcl_freight === null || row.rcl_freight === undefined
+                    || row.driver_bata === '' || row.driver_bata === null || row.driver_bata === undefined
+                    || row.advance === '' || row.advance === null || row.advance === undefined
+                    || row.unloading === '' || row.unloading === null || row.unloading === undefined
+                ));
+                if (firstIncompleteIndex >= 0) setRatePage(firstIncompleteIndex);
                 setError('Please complete required rate chart fields (Type, RCL Freight, Driver Bata, Advance, and Unloading).');
                 setSubmitting(false);
                 return;
@@ -620,7 +641,7 @@ const PlaceList = () => {
             </Card>
 
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent className="min-w-0 w-[96vw] max-w-[1100px] max-h-[90vh] overflow-y-auto overflow-x-hidden">
+                <DialogContent className="min-w-0 w-[96vw] max-w-[1100px]">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-xl font-bold">
                             {modalMode === 'add' ? <Plus className="w-5 h-5 text-orange-600" /> : modalMode === 'edit' ? <Edit className="w-5 h-5 text-amber-600" /> : <Eye className="w-5 h-5 text-blue-600" />}
@@ -628,7 +649,8 @@ const PlaceList = () => {
                         </DialogTitle>
                     </DialogHeader>
 
-                    <form onSubmit={handleSubmit} className="min-w-0 space-y-4 py-4">
+                    <form onSubmit={handleSubmit} className="min-w-0 space-y-3 py-2">
+                        {modalStep === 0 && <div className="space-y-3">
                         <div className="space-y-2">
                             <Label htmlFor="company" className="required flex items-center gap-2">
                                 <Building className="w-3 h-3 text-slate-400" /> Client Company
@@ -728,6 +750,9 @@ const PlaceList = () => {
                             </Select>
                         </div>
 
+                        </div>}
+
+                        {modalStep === 1 && <div className="space-y-3">
                         <div className="space-y-3 pt-2">
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="space-y-1">
@@ -742,169 +767,50 @@ const PlaceList = () => {
                                 )}
                             </div>
 
-                            <div className="min-w-0 w-full max-w-full rounded-lg border border-slate-200 overflow-x-auto bg-white">
-                                {rateChartLoading ? (
-                                    <div className="flex items-center justify-center gap-2 py-10 text-slate-500">
-                                        <Loader2 className="h-5 w-5 animate-spin text-orange-600" />
-                                        Loading rate chart...
+                            {rateChartLoading ? (
+                                <div className="flex items-center justify-center gap-2 py-10 text-slate-500">
+                                    <Loader2 className="h-5 w-5 animate-spin text-orange-600" />
+                                    Loading rate chart...
+                                </div>
+                            ) : rateChartRows.length === 0 ? (
+                                <div className="rounded-lg border border-slate-200 py-8 text-center text-sm text-slate-500">
+                                    No rate chart entries yet.
+                                </div>
+                            ) : (
+                                <>
+                                    {(() => {
+                                        const row = rateChartRows[ratePage];
+                                        const isTarpaulinApplicable = ['open body', 'open container'].includes(String(row.vehicle_body_type || '').trim().toLowerCase());
+                                        return (
+                                            <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-2 lg:grid-cols-3">
+                                                <div className="space-y-1">
+                                                    <Label>Vehicle Type *</Label>
+                                                    <Select value={getRateTypeKey(row)} onValueChange={(value) => handleRateTypeChange(ratePage, value)} disabled={modalMode === 'view'}>
+                                                        <SelectTrigger className="h-9 text-xs"><SelectValue placeholder="Select type" /></SelectTrigger>
+                                                        <SelectContent>{rateTypeOptions.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
+                                                    </Select>
+                                                </div>
+                                                <div className="space-y-1"><Label>RCL Freight *</Label><Input type="number" step="0.01" value={row.rcl_freight} disabled={modalMode === 'view'} onChange={(e) => handleRateRowChange(ratePage, 'rcl_freight', e.target.value)} className="h-9 text-xs" placeholder="Enter RCL" required /></div>
+                                                <div className="space-y-1"><Label>KT Freight</Label><Input type="number" step="0.01" value={row.kt_freight} disabled={modalMode === 'view'} onChange={(e) => handleRateRowChange(ratePage, 'kt_freight', e.target.value)} className="h-9 text-xs" placeholder="Enter KT" /></div>
+                                                <div className="space-y-1"><Label>Driver Bata *</Label><Input type="number" value={row.driver_bata} disabled={modalMode === 'view'} onChange={(e) => handleRateRowChange(ratePage, 'driver_bata', e.target.value)} className="h-9 text-xs" placeholder="Enter bata" required /></div>
+                                                <div className="space-y-1"><Label>Advance *</Label><Input type="number" value={row.advance} disabled={modalMode === 'view'} onChange={(e) => handleRateRowChange(ratePage, 'advance', e.target.value)} className="h-9 text-xs" placeholder="Enter advance" required /></div>
+                                                <div className="space-y-1"><Label>Unloading *</Label><Input type="number" value={row.unloading} disabled={modalMode === 'view'} onChange={(e) => handleRateRowChange(ratePage, 'unloading', e.target.value)} className="h-9 text-xs" placeholder="Enter unloading" required /></div>
+                                                <div className="space-y-1"><Label>Tarpaulin</Label><Input type="number" value={row.tarpaulin} disabled={modalMode === 'view' || !isTarpaulinApplicable} onChange={(e) => handleRateRowChange(ratePage, 'tarpaulin', e.target.value)} className="h-9 text-xs" placeholder={isTarpaulinApplicable ? 'Enter tarpaulin' : 'Not applicable'} /></div>
+                                                <div className="space-y-1"><Label>City Tax</Label><Input type="number" value={row.city_tax} disabled={modalMode === 'view'} onChange={(e) => handleRateRowChange(ratePage, 'city_tax', e.target.value)} className="h-9 text-xs" placeholder="Enter city tax" /></div>
+                                                <div className="space-y-1"><Label>Maintenance</Label><Input type="number" value={row.maintenance} disabled={modalMode === 'view'} onChange={(e) => handleRateRowChange(ratePage, 'maintenance', e.target.value)} className="h-9 text-xs" placeholder="Enter maintenance" /></div>
+                                            </div>
+                                        );
+                                    })()}
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="text-xs text-slate-600">Rate card {ratePage + 1} of {rateChartRows.length}</span>
+                                        <div className="flex items-center gap-2">
+                                            <Button type="button" size="sm" variant="outline" disabled={ratePage === 0} onClick={() => setRatePage(page => page - 1)}>Previous</Button>
+                                            <Button type="button" size="sm" variant="outline" disabled={ratePage >= rateChartRows.length - 1} onClick={() => setRatePage(page => page + 1)}>Next</Button>
+                                            {modalMode !== 'view' && <Button type="button" size="icon" variant="ghost" aria-label="Remove rate card" disabled={rateChartRows.length <= 1} onClick={() => handleRemoveRateRow(ratePage)}><Trash2 className="h-4 w-4" /></Button>}
+                                        </div>
                                     </div>
-                                ) : (
-                                    <table className="min-w-[1200px] w-full text-xs">
-                                        <thead className="bg-slate-50">
-                                            <tr>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Type *</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">RCL Freight *</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">KT Freight *</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Driver Bata *</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Advance *</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Unloading *</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Tarpaulin</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">City Tax</th>
-                                                <th className="px-3 py-2 text-left font-semibold text-slate-700">Maintenance</th>
-                                                <th className="px-3 py-2 text-center font-semibold text-slate-700">Action</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {rateChartRows.length === 0 ? (
-                                                <tr>
-                                                    <td colSpan={10} className="py-8 text-center text-slate-500">
-                                                        No rate chart entries yet.
-                                                    </td>
-                                                </tr>
-                                            ) : (
-                                                rateChartRows.map((row, index) => (
-                                                    <tr key={row._key} className="border-t border-slate-100">
-                                                        <td className="px-3 py-2 min-w-[260px]">
-                                                            <Select
-                                                                value={getRateTypeKey(row)}
-                                                                onValueChange={(value) => handleRateTypeChange(index, value)}
-                                                                disabled={modalMode === 'view'}
-                                                            >
-                                                                <SelectTrigger className="h-9 text-xs">
-                                                                    <SelectValue placeholder="Select type" />
-                                                                </SelectTrigger>
-                                                                <SelectContent>
-                                                                    {rateTypeOptions.map(option => (
-                                                                        <SelectItem key={option.value} value={option.value}>
-                                                                            {option.label}
-                                                                        </SelectItem>
-                                                                    ))}
-                                                                </SelectContent>
-                                                            </Select>
-                                                        </td>
-                                                        <td className="px-3 py-2">
-                                                            <Input
-                                                                type="number"
-                                                                step="0.01"
-                                                                value={row.rcl_freight}
-                                                                disabled={modalMode === 'view'}
-                                                                onChange={(e) => handleRateRowChange(index, 'rcl_freight', e.target.value)}
-                                                                className="h-9 text-xs"
-                                                                placeholder="Enter RCL"
-                                                                required
-                                                            />
-                                                        </td>
-                                                        <td className="px-3 py-2">
-                                                            <Input
-                                                                type="number"
-                                                                step="0.01"
-                                                                value={row.kt_freight}
-                                                                disabled={modalMode === 'view'}
-                                                                onChange={(e) => handleRateRowChange(index, 'kt_freight', e.target.value)}
-                                                                className="h-9 text-xs"
-                                                                placeholder="Enter KT"
-                                                            />
-                                                        </td>
-                                                        <td className="px-3 py-2">
-                                                            <Input
-                                                                type="number"
-                                                                value={row.driver_bata}
-                                                                disabled={modalMode === 'view'}
-                                                                onChange={(e) => handleRateRowChange(index, 'driver_bata', e.target.value)}
-                                                                className="h-9 text-xs"
-                                                                placeholder="Enter bata"
-                                                                required
-                                                            />
-                                                        </td>
-                                                        <td className="px-3 py-2">
-                                                            <Input
-                                                                type="number"
-                                                                value={row.advance}
-                                                                disabled={modalMode === 'view'}
-                                                                onChange={(e) => handleRateRowChange(index, 'advance', e.target.value)}
-                                                                className="h-9 text-xs"
-                                                                placeholder="Enter advance"
-                                                                required
-                                                            />
-                                                        </td>
-                                                        <td className="px-3 py-2">
-                                                            <Input
-                                                                type="number"
-                                                                value={row.unloading}
-                                                                disabled={modalMode === 'view'}
-                                                                onChange={(e) => handleRateRowChange(index, 'unloading', e.target.value)}
-                                                                className="h-9 text-xs"
-                                                                placeholder="Enter unloading"
-                                                                required
-                                                            />
-                                                        </td>
-                                                        <td className="px-3 py-2">
-                                                            {(() => {
-                                                                const isTarpaulinApplicable = ['open body', 'open container'].includes(String(row.vehicle_body_type || '').trim().toLowerCase());
-                                                                return (
-                                                            <Input
-                                                                type="number"
-                                                                value={row.tarpaulin}
-                                                                disabled={modalMode === 'view' || !isTarpaulinApplicable}
-                                                                onChange={(e) => handleRateRowChange(index, 'tarpaulin', e.target.value)}
-                                                                className="h-9 text-xs"
-                                                                placeholder={isTarpaulinApplicable ? "Enter tarpaulin" : "Not applicable"}
-                                                            />
-                                                                );
-                                                            })()}
-                                                        </td>
-                                                        <td className="px-3 py-2">
-                                                            <Input
-                                                                type="number"
-                                                                value={row.city_tax}
-                                                                disabled={modalMode === 'view'}
-                                                                onChange={(e) => handleRateRowChange(index, 'city_tax', e.target.value)}
-                                                                className="h-9 text-xs"
-                                                                placeholder="Enter city tax"
-                                                            />
-                                                        </td>
-                                                        <td className="px-3 py-2">
-                                                            <Input
-                                                                type="number"
-                                                                value={row.maintenance}
-                                                                disabled={modalMode === 'view'}
-                                                                onChange={(e) => handleRateRowChange(index, 'maintenance', e.target.value)}
-                                                                className="h-9 text-xs"
-                                                                placeholder="Enter maintenance"
-                                                            />
-                                                        </td>
-                                                        <td className="px-3 py-2 text-center">
-                                                            {modalMode !== 'view' ? (
-                                                            <Button
-                                                                type="button"
-                                                                variant="ghost"
-                                                                size="icon"
-                                                                className="h-8 w-8 text-slate-500 hover:text-red-600 hover:bg-red-50"
-                                                                onClick={() => handleRemoveRateRow(index)}
-                                                            >
-                                                                <Trash2 className="h-4 w-4" />
-                                                            </Button>
-                                                        ) : (
-                                                            <span className="text-slate-300">—</span>
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            ))
-                                        )}
-                                    </tbody>
-                                </table>
+                                </>
                             )}
-                        </div>
 
                             {modalMode !== 'view' && (
                                 <div className="flex justify-start">
@@ -925,8 +831,15 @@ const PlaceList = () => {
                                 KT Freight auto-calculates from RCL Freight unless manually overridden.
                             </p>
                         </div>
+                        </div>}
 
-                        <DialogFooter className="pt-6 border-t border-slate-100">
+                        <DialogFooter className="pt-1">
+                            <DialogStepControls
+                                step={modalStep}
+                                steps={['Route details', 'Rate cards']}
+                                onStepChange={setModalStep}
+                                viewOnly={modalMode === 'view'}
+                            >
                             {modalMode !== 'view' ? (
                                 <>
                                     <Button type="button" variant="outline" onClick={() => setModalOpen(false)} disabled={submitting}>
@@ -949,6 +862,7 @@ const PlaceList = () => {
                                     Close
                                 </Button>
                             )}
+                            </DialogStepControls>
                         </DialogFooter>
                     </form>
 

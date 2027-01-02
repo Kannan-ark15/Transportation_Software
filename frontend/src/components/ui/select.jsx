@@ -64,7 +64,7 @@ const SelectItem = React.forwardRef(({ className, children, ...props }, ref) => 
     <SelectPrimitive.Item
         ref={ref}
         className={cn(
-            "relative flex w-full cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+            "relative flex w-full min-w-0 cursor-default select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm whitespace-normal break-words outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
             className
         )}
         {...props}
@@ -75,7 +75,7 @@ const SelectItem = React.forwardRef(({ className, children, ...props }, ref) => 
             </SelectPrimitive.ItemIndicator>
         </span>
 
-        <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+        <SelectPrimitive.ItemText className="min-w-0 break-words">{children}</SelectPrimitive.ItemText>
     </SelectPrimitive.Item>
 ))
 SelectItem.displayName = SelectPrimitive.Item.displayName
@@ -185,17 +185,23 @@ const SelectContent = React.forwardRef(
         ref
     ) => {
         const [searchValue, setSearchValue] = React.useState("")
+        const [page, setPage] = React.useState(0)
+        const pageSize = 6
         const filteredChildren = React.useMemo(
             () => (searchable ? filterSelectChildren(children, searchValue) : React.Children.toArray(children)),
             [children, searchValue, searchable]
         )
+        React.useEffect(() => setPage(0), [searchValue])
+        const pageCount = Math.max(1, Math.ceil(filteredChildren.length / pageSize))
+        const currentPage = Math.min(page, pageCount - 1)
+        const visibleChildren = filteredChildren.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
 
         return (
             <SelectPrimitive.Portal>
                 <SelectPrimitive.Content
                     ref={ref}
                     className={cn(
-                        "relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-md border bg-popover text-popover-foreground shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
+                        "relative z-50 min-w-[8rem] rounded-md border bg-popover text-popover-foreground shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2",
                         position === "popper" &&
                             "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
                         className
@@ -217,21 +223,47 @@ const SelectContent = React.forwardRef(
                             />
                         </div>
                     )}
-                    <SelectScrollUpButton />
                     <SelectPrimitive.Viewport
                         className={cn(
                             "p-1",
-                            position === "popper" &&
-                                "h-[var(--radix-select-content-available-height)] w-full min-w-[var(--radix-select-trigger-width)]"
+                            position === "popper" && "w-full min-w-[var(--radix-select-trigger-width)]"
                         )}
                     >
-                        {filteredChildren.length > 0 ? (
-                            filteredChildren
+                        {visibleChildren.length > 0 ? (
+                            visibleChildren
                         ) : (
                             <div className="px-3 py-2 text-sm text-muted-foreground">No results found</div>
                         )}
                     </SelectPrimitive.Viewport>
-                    <SelectScrollDownButton />
+                    {pageCount > 1 && (
+                        <div className="flex items-center justify-between gap-2 border-t px-2 py-1.5 text-xs">
+                            <span aria-live="polite" className="text-muted-foreground">
+                                {currentPage * pageSize + 1}-{Math.min((currentPage + 1) * pageSize, filteredChildren.length)} of {filteredChildren.length}
+                            </span>
+                            <div className="flex gap-1">
+                                <button
+                                    type="button"
+                                    className="rounded border px-2 py-1 disabled:cursor-not-allowed disabled:opacity-40"
+                                    disabled={currentPage === 0}
+                                    onPointerDown={stopKeyboardPropagation}
+                                    onKeyDown={stopKeyboardPropagation}
+                                    onClick={() => setPage(currentPage - 1)}
+                                >
+                                    Previous
+                                </button>
+                                <button
+                                    type="button"
+                                    className="rounded border px-2 py-1 disabled:cursor-not-allowed disabled:opacity-40"
+                                    disabled={currentPage >= pageCount - 1}
+                                    onPointerDown={stopKeyboardPropagation}
+                                    onKeyDown={stopKeyboardPropagation}
+                                    onClick={() => setPage(currentPage + 1)}
+                                >
+                                    Next
+                                </button>
+                            </div>
+                        </div>
+                    )}
                 </SelectPrimitive.Content>
             </SelectPrimitive.Portal>
         )

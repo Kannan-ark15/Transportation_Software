@@ -44,6 +44,7 @@ import {
 } from "@/components/ui/select";
 import { cn } from '@/lib/utils';
 import { showConfirm } from '@/lib/dialogService';
+import { DialogStepControls } from '@/components/ui/dialog-steps';
 
 const PAYMENT_CATEGORIES = ['Transactions', 'Advances and Loans', 'Masters'];
 const REFERENCE_CATEGORIES = ['Cash', 'Bank'];
@@ -102,6 +103,7 @@ const CashbookPayments = () => {
     const [itemsPerPage, setItemsPerPage] = useState(10);
 
     const [modalOpen, setModalOpen] = useState(false);
+    const [modalStep, setModalStep] = useState(0);
     const [modalMode, setModalMode] = useState('add');
     const [selectedPayment, setSelectedPayment] = useState(null);
     const [formData, setFormData] = useState(emptyForm);
@@ -322,6 +324,7 @@ const CashbookPayments = () => {
 
     const handleOpenModal = (mode, payment = null) => {
         setModalMode(mode);
+        setModalStep(0);
         setSelectedPayment(payment);
         setFormErrors({});
         setError('');
@@ -426,13 +429,18 @@ const CashbookPayments = () => {
         }
 
         setFormErrors(errors);
-        return Object.keys(errors).length === 0;
+        return errors;
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (modalMode === 'view' || modalStep !== 2) return;
         const paymentDate = formData.payment_date || getTodayDate();
-        if (!validate(paymentDate)) return;
+        const validationErrors = validate(paymentDate);
+        if (Object.keys(validationErrors).length) {
+            setModalStep(validationErrors.payment_date || validationErrors.vehicle_id || validationErrors.amount_paid ? 0 : 1);
+            return;
+        }
         if (formData.payment_date !== paymentDate) {
             setFormData((prev) => ({ ...prev, payment_date: paymentDate }));
         }
@@ -674,7 +682,7 @@ const CashbookPayments = () => {
             </Card>
 
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent className="sm:max-w-[760px] max-h-[90vh] overflow-y-auto">
+                <DialogContent className="sm:max-w-[900px]">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-xl font-bold">
                             {modalMode === 'add' ? <Plus className="w-5 h-5 text-blue-600" /> : modalMode === 'edit' ? <Edit className="w-5 h-5 text-amber-600" /> : <Eye className="w-5 h-5 text-blue-600" />}
@@ -682,8 +690,9 @@ const CashbookPayments = () => {
                         </DialogTitle>
                     </DialogHeader>
 
-                    <form onSubmit={handleSubmit} className="space-y-6 py-4 px-1">
-                        <fieldset disabled={modalMode === 'view'} className="space-y-6">
+                    <form onSubmit={handleSubmit} className="space-y-3 py-2 px-1">
+                        <fieldset disabled={modalMode === 'view'} className="space-y-3">
+                            {modalStep === 0 && <>
                             <div className="space-y-4">
                                 <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
                                     <CalendarClock className="w-3 h-3" /> Payment Details
@@ -728,7 +737,8 @@ const CashbookPayments = () => {
                                     </div>
                                 </div>
                             </div>
-
+                            </>}
+                            {modalStep === 1 && <>
                             <Separator />
 
                             <div className="space-y-4">
@@ -809,7 +819,8 @@ const CashbookPayments = () => {
                                     </div>
                                 </div>
                             </div>
-
+                            </>}
+                            {modalStep === 2 && <>
                             <Separator />
 
                             <div className="space-y-4">
@@ -825,9 +836,10 @@ const CashbookPayments = () => {
                                     />
                                 </div>
                             </div>
+                            </>}
                         </fieldset>
 
-                        {modalMode === 'view' && selectedPayment && (
+                        {modalMode === 'view' && selectedPayment && modalStep === 0 && (
                             <>
                                 <Separator />
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
@@ -847,7 +859,7 @@ const CashbookPayments = () => {
                             </>
                         )}
 
-                        <DialogFooter className="pt-6 border-t border-slate-100 flex items-center justify-end gap-3">
+                        <DialogStepControls step={modalStep} steps={['Payment details', 'Category & reference', 'Notes']} onStepChange={setModalStep} viewOnly={modalMode === 'view'}>
                             <Button type="button" variant="outline" onClick={() => setModalOpen(false)} disabled={submitting}>
                                 {modalMode === 'view' ? 'Close' : 'Cancel'}
                             </Button>
@@ -864,7 +876,7 @@ const CashbookPayments = () => {
                                     {modalMode === 'add' ? 'Add Payment' : 'Save Changes'}
                                 </Button>
                             )}
-                        </DialogFooter>
+                        </DialogStepControls>
                     </form>
                 </DialogContent>
             </Dialog>

@@ -489,7 +489,7 @@ const DealerList = () => {
             </Card>
 
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
+                <DialogContent className="sm:max-w-[680px]">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-xl font-bold">
                             {modalMode === 'add' ? <Plus className="w-5 h-5 text-emerald-600" /> : modalMode === 'edit' ? <Edit className="w-5 h-5 text-amber-600" /> : <Eye className="w-5 h-5 text-blue-600" />}
@@ -497,9 +497,9 @@ const DealerList = () => {
                         </DialogTitle>
                     </DialogHeader>
 
-                    <form onSubmit={handleSubmit} className="space-y-5 py-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-2 col-span-2 sm:col-span-1">
+                    <form onSubmit={handleSubmit} className="space-y-3 py-2">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div className="space-y-2">
                                 <Label htmlFor="place" className="required flex items-center gap-2">
                                     <MapPin className="w-3 h-3 text-slate-400" /> Place
                                 </Label>
@@ -520,7 +520,7 @@ const DealerList = () => {
                                     </SelectContent>
                                 </Select>
                             </div>
-                            <div className="space-y-2 col-span-2 sm:col-span-1 text-slate-500">
+                            <div className="space-y-2 text-slate-500">
                                 <Label htmlFor="district">District (Autofill)</Label>
                                 <Input
                                     id="district"
@@ -552,7 +552,7 @@ const DealerList = () => {
                             )}
                         </div>
 
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="space-y-2">
                                 <Label htmlFor="gst_no">GST Number</Label>
                                 <Input
@@ -579,7 +579,7 @@ const DealerList = () => {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="space-y-2">
                                 <Label htmlFor="contact1" className="flex items-center gap-2">
                                     <Phone className="w-3 h-3 text-slate-400" /> Mobile Number

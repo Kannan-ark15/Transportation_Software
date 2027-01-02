@@ -49,6 +49,7 @@ import {
 } from "@/components/ui/select"
 import { cn } from '@/lib/utils';
 import { showAlert, showConfirm } from '@/lib/dialogService';
+import { DialogStepControls } from '@/components/ui/dialog-steps';
 
 const RateCardList = () => {
     const [rateCards, setRateCards] = useState([]);
@@ -60,6 +61,7 @@ const RateCardList = () => {
     const [itemsPerPage, setItemsPerPage] = useState(10);
 
     const [modalOpen, setModalOpen] = useState(false);
+    const [modalStep, setModalStep] = useState(0);
     const [modalMode, setModalMode] = useState('add');
     const [selectedRateCard, setSelectedRateCard] = useState(null);
     const [submitting, setSubmitting] = useState(false);
@@ -185,6 +187,7 @@ const RateCardList = () => {
     const handleOpenModal = (mode, rateCard = null) => {
         if (mode === 'edit' && !isHofLogin()) return;
         setModalMode(mode);
+        setModalStep(0);
         setSelectedRateCard(rateCard);
         setFormErrors({});
         if (rateCard) {
@@ -215,7 +218,11 @@ const RateCardList = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!validate()) return;
+        if (modalMode === 'view' || modalStep !== 1) return;
+        if (!validate()) {
+            setModalStep(0);
+            return;
+        }
 
         try {
             setSubmitting(true);
@@ -385,7 +392,7 @@ const RateCardList = () => {
             </Card>
 
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
+                <DialogContent className="sm:max-w-[900px]">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-xl font-bold">
                             {modalMode === 'add' ? <Plus className="w-5 h-5 text-blue-600" /> : modalMode === 'edit' ? <Edit className="w-5 h-5 text-amber-600" /> : <Eye className="w-5 h-5 text-blue-600" />}
@@ -393,13 +400,14 @@ const RateCardList = () => {
                         </DialogTitle>
                     </DialogHeader>
 
-                    <form onSubmit={handleSubmit} className="space-y-8 py-4 px-1">
-                        <fieldset disabled={modalMode === 'view'} className="space-y-8">
+                    <form onSubmit={handleSubmit} className="space-y-3 py-2 px-1">
+                        <fieldset disabled={modalMode === 'view'} className="space-y-3">
+                        {modalStep === 0 && <>
                         <div className="space-y-4">
                             <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
                                 <Truck className="w-3 h-3" /> Vehicle Application
                             </h4>
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                                 <div className="space-y-2">
                                     <Label className="required">Vehicle Type</Label>
                                     <Select value={formData.vehicle_type} onValueChange={val => setFormData({ ...formData, vehicle_type: val, vehicle_sub_type: '', vehicle_body_type: '' })}>
@@ -450,7 +458,7 @@ const RateCardList = () => {
                             <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
                                 <IndianRupee className="w-3 h-3" /> Freight Configuration
                             </h4>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-4 bg-slate-50/50 rounded-xl border border-slate-100">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-slate-50/50 rounded-xl border border-slate-100">
                                 <div className="space-y-2 text-center md:text-left">
                                     <Label htmlFor="rcl_freight" className="required text-base font-bold text-slate-700">RCL Freight (₹)</Label>
                                     <Input
@@ -460,7 +468,7 @@ const RateCardList = () => {
                                         value={formData.rcl_freight}
                                         onChange={e => setFormData({ ...formData, rcl_freight: e.target.value })}
                                         placeholder="Enter manual rate"
-                                        className={cn("h-12 text-lg font-bold text-center", formErrors.rcl_freight && "border-red-500")}
+                                        className={cn("h-10 text-lg font-bold text-center", formErrors.rcl_freight && "border-red-500")}
                                     />
                                     <p className="text-[10px] text-slate-400">Manual entry required in INR format</p>
                                 </div>
@@ -477,12 +485,13 @@ const RateCardList = () => {
                         </div>
 
                         <Separator />
-
+                        </>}
+                        {modalStep === 1 && <>
                         <div className="space-y-4">
                             <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
                                 <Settings className="w-3 h-3" /> Transaction Default Amounts (Optional)
                             </h4>
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                                 <div className="space-y-1.5">
                                     <Label className="text-[10px] font-bold">Driver Bata</Label>
                                     <Input type="number" className="h-8 text-sm" value={formData.driver_bata} onChange={e => setFormData({ ...formData, driver_bata: e.target.value })} />
@@ -496,7 +505,7 @@ const RateCardList = () => {
                                     <Input type="number" className="h-8 text-sm" value={formData.unloading} onChange={e => setFormData({ ...formData, unloading: e.target.value })} />
                                 </div>
                             </div>
-                            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-2">
+                            <div className="grid grid-cols-2 md:grid-cols-3 gap-3 pt-2">
                                 <div className="space-y-1.5">
                                     <Label className="text-[10px] font-bold text-slate-500">Tarpaulin</Label>
                                     <Input type="number" className="h-8 text-sm" value={formData.tarpaulin} onChange={e => setFormData({ ...formData, tarpaulin: e.target.value })} />
@@ -514,31 +523,30 @@ const RateCardList = () => {
                                 </div>
                             </div>
                         </div>
+                        </>}
                         </fieldset>
 
-                        <DialogFooter className="pt-8 border-t border-slate-100 flex items-center justify-between">
-                            <div className="flex items-center gap-2 text-[10px] text-slate-500 font-medium bg-slate-50 px-3 py-1.5 rounded-full">
-                                <AlertCircle className="w-3 h-3 text-blue-500" /> Changes affect new transactions only
-                            </div>
-                            <div className="flex gap-3">
-                                <Button type="button" variant="outline" onClick={() => setModalOpen(false)} disabled={submitting}>
-                                    {modalMode === 'view' ? 'Close' : 'Cancel'}
+                        <div className="flex items-center gap-2 text-[10px] text-slate-500 font-medium bg-slate-50 px-3 py-1.5 rounded-full">
+                            <AlertCircle className="w-3 h-3 text-blue-500" /> Changes affect new transactions only
+                        </div>
+                        <DialogStepControls step={modalStep} steps={['Vehicle & freight', 'Default amounts']} onStepChange={setModalStep} viewOnly={modalMode === 'view'}>
+                            <Button type="button" variant="outline" onClick={() => setModalOpen(false)} disabled={submitting}>
+                                {modalMode === 'view' ? 'Close' : 'Cancel'}
+                            </Button>
+                            {modalMode !== 'view' && (
+                                <Button
+                                    type="submit"
+                                    disabled={submitting}
+                                    className={cn(
+                                        "min-w-[150px] shadow-lg",
+                                        modalMode === 'edit' ? "bg-amber-600 hover:bg-amber-700 shadow-amber-200" : "bg-blue-600 hover:bg-blue-700 shadow-blue-200"
+                                    )}
+                                >
+                                    {submitting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                                    {modalMode === 'add' ? 'Create Rate Card' : 'Save Changes'}
                                 </Button>
-                                {modalMode !== 'view' && (
-                                    <Button
-                                        type="submit"
-                                        disabled={submitting}
-                                        className={cn(
-                                            "min-w-[150px] shadow-lg",
-                                            modalMode === 'edit' ? "bg-amber-600 hover:bg-amber-700 shadow-amber-200" : "bg-blue-600 hover:bg-blue-700 shadow-blue-200"
-                                        )}
-                                    >
-                                        {submitting && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                                        {modalMode === 'add' ? 'Create Rate Card' : 'Save Changes'}
-                                    </Button>
-                                )}
-                            </div>
-                        </DialogFooter>
+                            )}
+                        </DialogStepControls>
                     </form>
                 </DialogContent>
             </Dialog>

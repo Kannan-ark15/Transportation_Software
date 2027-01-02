@@ -46,6 +46,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from '@/lib/utils';
 import { showAlert, showConfirm } from '@/lib/dialogService';
+import { DialogStepControls } from '@/components/ui/dialog-steps';
 
 const PumpList = () => {
     const [pumps, setPumps] = useState([]);
@@ -57,6 +58,7 @@ const PumpList = () => {
     const [itemsPerPage, setItemsPerPage] = useState(10);
 
     const [modalOpen, setModalOpen] = useState(false);
+    const [modalStep, setModalStep] = useState(0);
     const [modalMode, setModalMode] = useState('add');
     const [selectedPump, setSelectedPump] = useState(null);
     const [submitting, setSubmitting] = useState(false);
@@ -137,6 +139,7 @@ const PumpList = () => {
     const handleOpenModal = (mode, pump = null) => {
         if (mode === 'edit' && !isHofLogin()) return;
         setModalMode(mode);
+        setModalStep(0);
         setSelectedPump(pump);
         if (pump) {
             setFormData({
@@ -160,6 +163,7 @@ const PumpList = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (modalMode === 'view' || modalStep !== 2) return;
         try {
             setSubmitting(true);
             let res;
@@ -347,7 +351,7 @@ const PumpList = () => {
             </Card >
 
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
+                <DialogContent className="sm:max-w-[900px]">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-xl font-bold">
                             {modalMode === 'add' ? <Plus className="w-5 h-5 text-blue-600" /> : modalMode === 'edit' ? <Edit className="w-5 h-5 text-amber-600" /> : <Eye className="w-5 h-5 text-blue-600" />}
@@ -355,8 +359,9 @@ const PumpList = () => {
                         </DialogTitle>
                     </DialogHeader>
 
-                    <form onSubmit={handleSubmit} className="space-y-6 py-4">
-                        <div className="grid grid-cols-2 gap-4">
+                    <form onSubmit={handleSubmit} className="space-y-3 py-2">
+                        {modalStep === 0 && <>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="space-y-2">
                                 <Label htmlFor="pump_name" className="required flex items-center gap-2">
                                     <Building className="w-3 h-3 text-slate-400" /> Station Name
@@ -386,8 +391,7 @@ const PumpList = () => {
                                 />
                             </div>
                         </div>
-
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="space-y-2">
                                 <Label htmlFor="contact_person" className="required flex items-center gap-2">
                                     <User className="w-3 h-3 text-slate-400" /> Contact Person
@@ -415,8 +419,7 @@ const PumpList = () => {
                                 />
                             </div>
                         </div>
-
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="space-y-2">
                                 <Label htmlFor="email" className="required flex items-center gap-2">
                                     <Mail className="w-3 h-3 text-slate-400" /> Email Address
@@ -446,7 +449,10 @@ const PumpList = () => {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-4">
+                        </>}
+
+                        {modalStep === 1 && <>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="space-y-2">
                                 <Label htmlFor="address1" className="required">Address Line 1</Label>
                                 <Textarea
@@ -471,7 +477,7 @@ const PumpList = () => {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div className="space-y-2">
                                 <Label htmlFor="pan" className="required flex items-center gap-2">
                                     <FileText className="w-3 h-3 text-slate-400" /> PAN Number
@@ -502,7 +508,9 @@ const PumpList = () => {
                                 />
                             </div>
                         </div>
+                        </>}
 
+                        {modalStep === 2 && <>
                         <div className="space-y-4 pt-2">
                             <div className="flex items-center gap-2">
                                 <CreditCard className="w-4 h-4 text-slate-400" />
@@ -510,7 +518,7 @@ const PumpList = () => {
                                 <Separator className="flex-1" />
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 <div className="space-y-2">
                                     <Label htmlFor="bank_name">Bank Name</Label>
                                     <Input id="bank_name" value={formData.bank_name} disabled={modalMode === 'view'} onChange={e => setFormData({ ...formData, bank_name: e.target.value })} />
@@ -531,13 +539,12 @@ const PumpList = () => {
                                 </div>
                             </div>
                         </div>
+                        </>}
 
-                        <DialogFooter className="pt-6 border-t border-slate-100">
+                        <DialogStepControls step={modalStep} steps={['Pump details', 'Address & registration', 'Settlement bank']} onStepChange={setModalStep} viewOnly={modalMode === 'view'}>
                             {modalMode !== 'view' ? (
                                 <>
-                                    <Button type="button" variant="outline" onClick={() => setModalOpen(false)} disabled={submitting}>
-                                        Cancel
-                                    </Button>
+                                    <Button type="button" variant="outline" onClick={() => setModalOpen(false)} disabled={submitting}>Cancel</Button>
                                     <Button
                                         type="submit"
                                         disabled={submitting}
@@ -551,11 +558,9 @@ const PumpList = () => {
                                     </Button>
                                 </>
                             ) : (
-                                <Button type="button" onClick={() => setModalOpen(false)} className="bg-slate-900">
-                                    Close
-                                </Button>
+                                <Button type="button" onClick={() => setModalOpen(false)} className="bg-slate-900">Close</Button>
                             )}
-                        </DialogFooter>
+                        </DialogStepControls>
                     </form>
                 </DialogContent>
             </Dialog>

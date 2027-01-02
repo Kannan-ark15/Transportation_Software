@@ -17,7 +17,9 @@ const formatMoney = (value) => {
     return number.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 };
 
-const SettlementConfirmationDialog = ({
+const SettlementConfirmationDialog = (props) => {
+    const [voucherPage, setVoucherPage] = React.useState(0);
+    const {
     open,
     onOpenChange,
     partyLabel,
@@ -30,9 +32,15 @@ const SettlementConfirmationDialog = ({
     amountLabel,
     submitting,
     onConfirm
-}) => (
+    } = props;
+    const pageSize = 4;
+    const pageCount = Math.max(1, Math.ceil(selectedVouchers.length / pageSize));
+    const currentPage = Math.min(voucherPage, pageCount - 1);
+    const visibleVouchers = selectedVouchers.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+
+    return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-2xl">
             <DialogHeader>
                 <DialogTitle>Ready for Settlement</DialogTitle>
                 <DialogDescription>
@@ -95,15 +103,24 @@ const SettlementConfirmationDialog = ({
                 </div>
 
                 <div className="space-y-2">
-                    <Label>Selected Vouchers</Label>
-                    <div className="max-h-40 overflow-y-auto rounded-md border divide-y">
-                        {selectedVouchers.map((voucher) => (
-                            <div key={voucher.acknowledgement_id} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                    <div className="flex items-center justify-between gap-2">
+                        <Label>Selected Vouchers</Label>
+                        {pageCount > 1 && <span className="text-xs text-slate-500">Page {currentPage + 1} of {pageCount}</span>}
+                    </div>
+                    <div className="divide-y rounded-md border">
+                        {visibleVouchers.map((voucher) => (
+                            <div key={voucher.acknowledgement_id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
                                 <span className="font-medium">{voucher.voucher_number || '-'}</span>
                                 <span className="text-slate-500">Vehicle: {voucher.vehicle_number || '-'}</span>
                             </div>
                         ))}
                     </div>
+                    {pageCount > 1 && (
+                        <div className="flex justify-between">
+                            <Button type="button" size="sm" variant="outline" disabled={currentPage === 0} onClick={() => setVoucherPage(currentPage - 1)}>Previous vouchers</Button>
+                            <Button type="button" size="sm" variant="outline" disabled={currentPage >= pageCount - 1} onClick={() => setVoucherPage(currentPage + 1)}>Next vouchers</Button>
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -117,6 +134,7 @@ const SettlementConfirmationDialog = ({
             </DialogFooter>
         </DialogContent>
     </Dialog>
-);
+    );
+};
 
 export default SettlementConfirmationDialog;

@@ -53,6 +53,7 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { cn } from '@/lib/utils';
+import { DialogStepControls } from '@/components/ui/dialog-steps';
 import { showAlert, showConfirm } from '@/lib/dialogService';
 import { normalizeStringFields, normalizeWhitespace } from '../utils/textNormalization';
 
@@ -85,6 +86,7 @@ const VehicleList = () => {
 
     const [modalOpen, setModalOpen] = useState(false);
     const [modalMode, setModalMode] = useState('add');
+    const [modalStep, setModalStep] = useState(0);
     const [selectedVehicle, setSelectedVehicle] = useState(null);
     const [submitting, setSubmitting] = useState(false);
 
@@ -371,6 +373,7 @@ const VehicleList = () => {
     // ... existing functions ...
     const handleOpenModal = (mode, vehicle = null) => {
         if (mode === 'edit' && !isHofLogin()) return;
+        setModalStep(0);
         setModalMode(mode);
         setSelectedVehicle(vehicle);
         setFormErrors({});
@@ -500,7 +503,7 @@ const VehicleList = () => {
         }
 
         setFormErrors(errors);
-        return Object.keys(errors).length === 0;
+        return errors;
     };
 
     const handleSubmit = async (e) => {
@@ -510,7 +513,19 @@ const VehicleList = () => {
             'brand_name', 'own_dedicated', 'owner_name'
         ]);
         setFormData(normalizedFormData);
-        if (!validate(normalizedFormData)) return;
+        const validationErrors = validate(normalizedFormData);
+        if (Object.keys(validationErrors).length > 0) {
+            if (['vehicle_no', 'vehicle_type', 'vehicle_sub_type', 'vehicle_body_type', 'brand_name', 'recommended_km', 'ideal_mileage', 'own_dedicated', 'owner_name'].some(field => validationErrors[field])) {
+                setModalStep(0);
+            } else if (['engine_no', 'chasis_no'].some(field => validationErrors[field])) {
+                setModalStep(1);
+            } else if (['insurance_expiry_date', 'fc_till_date', 'permit_till_date'].some(field => validationErrors[field])) {
+                setModalStep(2);
+            } else {
+                setModalStep(3);
+            }
+            return;
+        }
 
         try {
             setSubmitting(true);
@@ -679,7 +694,7 @@ const VehicleList = () => {
             </Card>
 
             <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-                <DialogContent className="sm:max-w-[900px] max-h-[90vh] overflow-y-auto">
+                <DialogContent className="sm:max-w-[1480px]">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-xl font-bold">
                             {modalMode === 'add' ? <Plus className="w-5 h-5 text-blue-600" /> : modalMode === 'edit' ? <Edit className="w-5 h-5 text-amber-600" /> : <Eye className="w-5 h-5 text-blue-600" />}
@@ -687,8 +702,8 @@ const VehicleList = () => {
                         </DialogTitle>
                     </DialogHeader>
 
-                    <form onSubmit={handleSubmit} className="space-y-8 py-4 px-1">
-                        <fieldset disabled={modalMode === 'view'} className="space-y-8">
+                    <form onSubmit={handleSubmit} className="space-y-3 py-2 px-1">
+                        {modalStep === 0 && <fieldset disabled={modalMode === 'view'} className="space-y-3">
                         {/* Section: Basic Information */}
                         <div className="space-y-4">
                             <h4 className="text-sm font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
@@ -822,9 +837,9 @@ const VehicleList = () => {
                             </div>
                         </div>
 
-                        <Separator />
+                        </fieldset>}
 
-                        {/* Section: Technical Details */}
+                        {modalStep === 1 && <fieldset disabled={modalMode === 'view'} className="space-y-3">
                         <div className="space-y-4">
                             <h4 className="text-sm font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
                                 <Settings className="w-4 h-4" /> Technical Details
@@ -843,9 +858,9 @@ const VehicleList = () => {
                             </div>
                         </div>
 
-                        <Separator />
+                        </fieldset>}
 
-                        {/* Section: Compliance Documents */}
+                        {modalStep === 2 && <fieldset disabled={modalMode === 'view'} className="space-y-3">
                         <div className="space-y-4">
                             <h4 className="text-sm font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
                                 <FileText className="w-4 h-4" /> Compliance Documents
@@ -942,6 +957,11 @@ const VehicleList = () => {
                                 </div>
                             </div>
 
+                        </div>
+                        </fieldset>}
+
+                        {modalStep === 3 && <fieldset disabled={modalMode === 'view'} className="space-y-3">
+                        <div className="space-y-4">
                             {/* Pollution */}
                             <div className="bg-slate-50 p-4 rounded-lg border border-slate-100 space-y-3">
                                 <p className="text-xs font-bold text-slate-600">Pollution Details</p>
@@ -999,8 +1019,6 @@ const VehicleList = () => {
                             </div>
                         </div>
 
-                        <Separator />
-
                         {/* Section: Status */}
                         <div className="flex items-center justify-between pb-4">
                             <div className="space-y-1">
@@ -1017,17 +1035,15 @@ const VehicleList = () => {
                                 />
                             </div>
                         </div>
-                        </fieldset>
+                        </fieldset>}
 
-                        <DialogFooter className="pt-8 border-t border-slate-100 flex items-center justify-between">
-                            <div className="text-[10px] text-slate-400 font-medium">
-                                {isMarketVehicleEntry
-                                    ? '* For Market entries, only Vehicle Number is mandatory.'
-                                    : isDedicatedVehicleEntry
-                                        ? '* Insurance details are optional for Dedicated entries.'
-                                    : '* Mandatory fields must be completed before saving.'}
-                            </div>
-                            <div className="flex gap-3">
+                        <DialogFooter className="pt-1">
+                            <DialogStepControls
+                                step={modalStep}
+                                steps={['Vehicle information', 'Technical details', 'Insurance & permits', 'Pollution, tax & status']}
+                                onStepChange={setModalStep}
+                                viewOnly={modalMode === 'view'}
+                            >
                                 <Button type="button" variant="outline" onClick={() => setModalOpen(false)} disabled={submitting}>
                                     {modalMode === 'view' ? 'Close' : 'Cancel'}
                                 </Button>
@@ -1036,7 +1052,7 @@ const VehicleList = () => {
                                         type="submit"
                                         disabled={submitting}
                                         className={cn(
-                                            "min-w-[150px] shadow-lg",
+                                            "min-w-[140px] shadow-lg",
                                             modalMode === 'edit' ? "bg-amber-600 hover:bg-amber-700 shadow-amber-200" : "bg-blue-600 hover:bg-blue-700 shadow-blue-200"
                                         )}
                                     >
@@ -1044,7 +1060,7 @@ const VehicleList = () => {
                                         {modalMode === 'add' ? 'Register Vehicle' : 'Save Changes'}
                                     </Button>
                                 )}
-                            </div>
+                            </DialogStepControls>
                         </DialogFooter>
                     </form>
                 </DialogContent>
